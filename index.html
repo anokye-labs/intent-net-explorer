@@ -1,0 +1,2467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IntentNet Explorer — Design Document</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300..800;1,9..40,300..800&family=JetBrains+Mono:wght@400;500;600&family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&display=swap" rel="stylesheet">
+<link href="https://res.cdn.office.net/files/fabric-cdn-prod_20230815.002/css/fabric-icons-inline.css" rel="stylesheet">
+<style>
+/* ═══════════════════════════════════════════
+   ROOT / TOKENS
+   ═══════════════════════════════════════════ */
+:root {
+  --bg-deep: #04080f;
+  --bg-surface: #081220;
+  --bg-raised: #0d1a30;
+  --bg-card: #101f38;
+  --bg-code: #060e1c;
+  --border-dim: #152540;
+  --border-med: #1e3558;
+  --border-bright: #2a4570;
+  --text-primary: #e4eaf2;
+  --text-secondary: #9ab0cc;
+  --text-muted: #5e7694;
+  --accent-gold: #F2B607;
+  --accent-gold-dim: #a07a08;
+  --accent-gold-glow: #F2B60730;
+  --accent-cyan: #00A4EF;
+  --accent-cyan-dim: #006da0;
+  --accent-cyan-glow: #00A4EF22;
+  --accent-rose: #b35467;
+  --accent-rose-dim: #6b3340;
+  --accent-rose-glow: #b3546722;
+  --accent-blue: #00A4EF;
+  --accent-blue-glow: #00A4EF22;
+  --font-display: 'Fraunces', 'Georgia', serif;
+  --font-body: 'DM Sans', -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  --sidebar-w: 280px;
+  --content-max: 1400px;
+}
+
+/* ═══════════════════════════════════════════
+   RESET / BASE
+   ═══════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html {
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-med) var(--bg-deep);
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.7;
+  color: var(--text-primary);
+  background: var(--bg-deep);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--accent-gold);
+  color: var(--bg-deep);
+}
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-deep); }
+::-webkit-scrollbar-thumb { background: var(--border-med); border-radius: 3px; }
+
+/* ═══════════════════════════════════════════
+   PROGRESS BAR
+   ═══════════════════════════════════════════ */
+#progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 2px;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent-gold), var(--accent-cyan));
+  z-index: 1000;
+  transition: width 0.1s linear;
+}
+
+/* ═══════════════════════════════════════════
+   SEARCH OVERLAY
+   ═══════════════════════════════════════════ */
+#search-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 10, 18, 0.92);
+  backdrop-filter: blur(12px);
+  z-index: 900;
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 14vh;
+}
+#search-overlay.active { display: flex; }
+
+#search-box {
+  width: min(600px, 90vw);
+  position: relative;
+}
+
+#search-input {
+  width: 100%;
+  padding: 14px 20px 14px 48px;
+  font-family: var(--font-body);
+  font-size: 16px;
+  color: var(--text-primary);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-bright);
+  border-radius: 8px;
+  outline: none;
+}
+#search-input:focus { border-color: var(--accent-gold); box-shadow: 0 0 20px var(--accent-gold-glow); }
+#search-input::placeholder { color: var(--text-muted); }
+
+.search-icon {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: 24px;
+  pointer-events: none;
+}
+
+#search-results {
+  margin-top: 8px;
+  max-height: 50vh;
+  overflow-y: auto;
+  border-radius: 8px;
+}
+
+.search-result {
+  padding: 12px 20px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border-dim);
+  background: var(--bg-raised);
+  transition: background 0.15s;
+}
+.search-result:first-child { border-radius: 8px 8px 0 0; }
+.search-result:last-child { border-radius: 0 0 8px 8px; border-bottom: none; }
+.search-result:hover { background: var(--bg-card); }
+.search-result-section { font-size: 10px; font-family: var(--font-mono); color: var(--accent-gold); text-transform: uppercase; letter-spacing: 0.1em; }
+.search-result-text { font-size: 14px; color: var(--text-secondary); margin-top: 2px; }
+.search-result-text mark { background: var(--accent-gold-glow); color: var(--accent-gold); border-radius: 2px; padding: 0 2px; }
+
+.search-hint {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-family: var(--font-mono);
+  margin-top: 16px;
+}
+.search-hint kbd {
+  background: var(--bg-card);
+  border: 1px solid var(--border-dim);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+/* ═══════════════════════════════════════════
+   SIDEBAR
+   ═══════════════════════════════════════════ */
+#sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: var(--sidebar-w);
+  height: 100vh;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-dim);
+  overflow-y: auto;
+  z-index: 100;
+  padding: 28px 0;
+  transition: transform 0.3s ease;
+}
+
+.sidebar-brand {
+  padding: 0 20px 20px;
+  border-bottom: 1px solid var(--border-dim);
+  margin-bottom: 16px;
+}
+
+.sidebar-logo {
+  width: 56px;
+  height: 56px;
+  margin-bottom: 12px;
+  filter: drop-shadow(0 0 12px var(--accent-cyan-glow));
+}
+
+.sidebar-brand h1 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--accent-gold);
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.sidebar-brand .subtitle {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  margin-top: 6px;
+}
+
+.sidebar-search-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 16px;
+  padding: 8px 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-dim);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  width: calc(100% - 32px);
+}
+.sidebar-search-btn:hover { border-color: var(--border-bright); color: var(--text-secondary); background: var(--bg-card); }
+.sidebar-search-btn .shortcut {
+  margin-left: auto;
+  background: var(--bg-card);
+  border: 1px solid var(--border-dim);
+  border-radius: 3px;
+  padding: 2px 6px;
+  font-size: 10px;
+}
+
+.nav-group { margin-bottom: 4px; }
+
+.nav-part {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 20px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: color 0.2s;
+  user-select: none;
+}
+.nav-part:hover { color: var(--text-secondary); }
+.nav-part .arrow {
+  font-size: 9px;
+  transition: transform 0.2s;
+}
+.nav-part.expanded .arrow { transform: rotate(90deg); }
+
+.nav-sections { overflow: hidden; max-height: 0; transition: max-height 0.3s ease; }
+.nav-part.expanded + .nav-sections { max-height: 600px; }
+
+.nav-link {
+  display: block;
+  padding: 5px 20px 5px 34px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: all 0.15s;
+  border-left: 2px solid transparent;
+  line-height: 1.45;
+}
+.nav-link:hover { color: var(--text-primary); background: var(--bg-raised); }
+.nav-link.active {
+  color: var(--accent-gold);
+  border-left-color: var(--accent-gold);
+  background: var(--accent-gold-glow);
+}
+
+/* ═══════════════════════════════════════════
+   MOBILE TOGGLE
+   ═══════════════════════════════════════════ */
+#sidebar-toggle {
+  display: none;
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 200;
+  width: 36px;
+  height: 36px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-dim);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 24px;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ═══════════════════════════════════════════
+   MAIN CONTENT
+   ═══════════════════════════════════════════ */
+#main {
+  margin-left: var(--sidebar-w);
+  min-height: 100vh;
+  padding-left: 24px;
+}
+
+.content-wrap {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 48px 48px 100px;
+}
+
+/* ═══════════════════════════════════════════
+   HERO
+   ═══════════════════════════════════════════ */
+.hero {
+  padding: 80px 0 64px;
+  border-bottom: 1px solid var(--border-dim);
+  margin-bottom: 56px;
+  position: relative;
+}
+
+.hero::before {
+  content: '';
+  position: absolute;
+  top: -80px;
+  left: -300px;
+  width: 800px;
+  height: 800px;
+  background: radial-gradient(ellipse, var(--accent-gold-glow) 0%, rgba(0,164,239,0.06) 40%, transparent 70%);
+  pointer-events: none;
+  opacity: 0.5;
+}
+
+.hero::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 120px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent-gold), transparent);
+}
+
+.hero h1 {
+  font-family: var(--font-display);
+  font-size: clamp(40px, 5.5vw, 58px);
+  font-weight: 800;
+  font-style: normal;
+  font-optical-sizing: auto;
+  color: var(--text-primary);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  position: relative;
+}
+
+.hero h1 span {
+  background: linear-gradient(135deg, var(--accent-gold) 0%, #f0d060 35%, var(--accent-cyan) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.hero-quote {
+  font-family: var(--font-display);
+  font-size: clamp(20px, 2.8vw, 28px);
+  font-style: italic;
+  font-weight: 300;
+  color: var(--accent-gold);
+  margin: 32px 0 0;
+  padding: 0;
+  border: none;
+  line-height: 1.45;
+  position: relative;
+  letter-spacing: -0.01em;
+  opacity: 0.9;
+}
+
+.hero .purpose {
+  font-size: 16px;
+  color: var(--text-secondary);
+  margin-top: 28px;
+  line-height: 1.75;
+  position: relative;
+  max-width: 760px;
+}
+
+
+/* ═══════════════════════════════════════════
+   PARTS / SECTIONS
+   ═══════════════════════════════════════════ */
+.part {
+  margin-bottom: 64px;
+  scroll-margin-top: 24px;
+}
+
+.part-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border-dim);
+  margin-bottom: 36px;
+  user-select: none;
+  position: relative;
+  transition: border-color 0.2s;
+}
+
+.part-header:hover {
+  border-bottom-color: var(--border-med);
+}
+
+.part-header::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 60px;
+  height: 1px;
+  background: var(--accent-gold);
+}
+
+.part-number {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-gold);
+  background: var(--accent-gold-glow);
+  padding: 4px 10px;
+  border-radius: 4px;
+  letter-spacing: 0.1em;
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+
+.part-title {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+  flex-grow: 1;
+}
+
+.part-toggle {
+  font-size: 16px;
+  color: var(--text-muted);
+  transition: transform 0.3s;
+  flex-shrink: 0;
+}
+.part.collapsed .part-toggle { transform: rotate(-90deg); }
+
+.part-body {
+  transition: opacity 0.3s, max-height 0.4s ease;
+  overflow: hidden;
+}
+.part.collapsed .part-body {
+  max-height: 0 !important;
+  opacity: 0;
+}
+
+.section {
+  margin-bottom: 48px;
+  scroll-margin-top: 24px;
+}
+
+.section-heading {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 20px;
+  padding-left: 16px;
+  border-left: 3px solid var(--accent-gold-dim);
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.section-heading .num {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--accent-gold);
+  margin-right: 8px;
+  letter-spacing: 0.04em;
+}
+
+/* ═══════════════════════════════════════════
+   PROSE
+   ═══════════════════════════════════════════ */
+p { margin-bottom: 18px; }
+
+strong, b { color: var(--text-primary); font-weight: 600; }
+
+em, i { color: var(--accent-cyan); font-style: italic; }
+
+.callout-strong {
+  font-weight: 600;
+  color: var(--accent-gold);
+}
+
+.axiom {
+  background: var(--accent-gold-glow);
+  border: 1px solid var(--accent-gold-dim);
+  border-radius: 8px;
+  padding: 20px 24px;
+  margin: 24px 0;
+  font-weight: 500;
+  position: relative;
+}
+.axiom::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3px;
+  height: 100%;
+  background: var(--accent-gold);
+  border-radius: 8px 0 0 8px;
+}
+.axiom strong { color: var(--accent-gold); }
+
+ul, ol {
+  margin: 14px 0 20px;
+  padding-left: 24px;
+}
+
+li {
+  margin-bottom: 10px;
+  padding-left: 6px;
+  line-height: 1.65;
+}
+
+li strong {
+  color: var(--accent-cyan);
+}
+
+li::marker {
+  color: var(--accent-gold-dim);
+}
+
+/* ═══════════════════════════════════════════
+   TABLES
+   ═══════════════════════════════════════════ */
+.table-wrap {
+  overflow-x: auto;
+  margin: 24px 0 28px;
+  border-radius: 10px;
+  border: 1px solid var(--border-dim);
+  background: var(--bg-surface);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+thead {
+  background: var(--bg-raised);
+}
+
+th {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--accent-gold);
+  padding: 12px 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-med);
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  background: var(--bg-raised);
+  z-index: 1;
+}
+
+td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-dim);
+  color: var(--text-secondary);
+  vertical-align: top;
+}
+
+tr:last-child td { border-bottom: none; }
+
+tr:hover td { background: rgba(255,255,255,0.02); }
+
+td strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+td code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--bg-code);
+  padding: 2px 6px;
+  border-radius: 3px;
+  color: var(--accent-cyan);
+}
+
+/* ═══════════════════════════════════════════
+   CODE BLOCKS
+   ═══════════════════════════════════════════ */
+pre {
+  background: var(--bg-code);
+  border: 1px solid var(--border-dim);
+  border-radius: 8px;
+  padding: 20px;
+  margin: 20px 0 24px;
+  overflow-x: auto;
+  position: relative;
+}
+
+pre::before {
+  content: attr(data-lang);
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+pre code .kw { color: var(--accent-gold); }
+pre code .fn { color: var(--accent-cyan); }
+pre code .str { color: #7ec89b; }
+pre code .cm { color: var(--text-muted); font-style: italic; }
+pre code .ty { color: #b898d4; }
+pre code .op { color: var(--text-muted); }
+pre code .edge-type { color: var(--accent-gold); font-weight: 500; }
+pre code .node-type { color: var(--accent-cyan); }
+pre code .field { color: var(--text-primary); }
+pre code .type-id { color: #b898d4; }
+
+/* Inline code */
+p code, li code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--bg-code);
+  padding: 2px 7px;
+  border-radius: 4px;
+  color: var(--accent-cyan);
+  border: 1px solid var(--border-dim);
+}
+
+/* ═══════════════════════════════════════════
+   FOOTNOTES
+   ═══════════════════════════════════════════ */
+.fnref {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--accent-gold);
+  background: var(--accent-gold-glow);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  text-decoration: none;
+  vertical-align: super;
+  margin: 0 2px;
+  cursor: pointer;
+  transition: all 0.2s;
+  line-height: 1;
+  font-weight: 600;
+}
+.fnref:hover {
+  background: var(--accent-gold);
+  color: var(--bg-deep);
+  transform: scale(1.2);
+  box-shadow: 0 0 12px var(--accent-gold-glow);
+}
+
+/* ═══════════════════════════════════════════
+   OPEN QUESTIONS (Part 8)
+   ═══════════════════════════════════════════ */
+.question-card {
+  background: var(--bg-card);
+  border: 1px solid var(--accent-rose-dim);
+  border-left: 3px solid var(--accent-rose);
+  border-radius: 0 8px 8px 0;
+  padding: 20px 24px;
+  margin-bottom: 14px;
+  position: relative;
+  transition: border-color 0.25s, box-shadow 0.25s, transform 0.25s;
+}
+
+.question-card:hover {
+  border-color: var(--accent-rose);
+  box-shadow: 0 4px 24px var(--accent-rose-glow);
+  transform: translateX(2px);
+}
+
+.question-number {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--accent-rose);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+
+.question-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+  line-height: 1.3;
+}
+
+.question-body {
+  font-size: 15px;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+/* ═══════════════════════════════════════════
+   SYSTEM FLOW (Part 9)
+   ═══════════════════════════════════════════ */
+.system-flow {
+  margin: 24px 0;
+}
+
+.flow-step {
+  position: relative;
+  padding: 20px 24px;
+  padding-left: 56px;
+  margin-bottom: 0;
+  border-left: 2px solid var(--border-med);
+  margin-left: 18px;
+}
+
+.flow-step::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 24px;
+  width: 14px;
+  height: 14px;
+  background: var(--bg-surface);
+  border: 2px solid var(--accent-cyan);
+  border-radius: 50%;
+  z-index: 1;
+}
+
+.flow-step:last-child { border-left-color: transparent; }
+
+.flow-step-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--accent-cyan);
+  margin-bottom: 4px;
+}
+
+.flow-step-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.6;
+  font-family: var(--font-mono);
+  font-weight: 400;
+}
+
+.flow-step:nth-child(1)::before { border-color: var(--accent-gold); }
+.flow-step:nth-child(1) .flow-step-title { color: var(--accent-gold); }
+.flow-step:nth-child(3)::before { border-color: #b898d4; }
+.flow-step:nth-child(3) .flow-step-title { color: #b898d4; }
+.flow-step:nth-child(5)::before { border-color: var(--accent-gold); }
+.flow-step:nth-child(5) .flow-step-title { color: var(--accent-gold); }
+
+/* ═══════════════════════════════════════════
+   REFERENCES
+   ═══════════════════════════════════════════ */
+.references {
+  margin-top: 48px;
+  padding-top: 32px;
+  border-top: 1px solid var(--border-dim);
+}
+
+.references h2 {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 24px;
+}
+
+.ref-item {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 14px;
+  line-height: 1.55;
+  scroll-margin-top: 24px;
+}
+
+.ref-item:target {
+  background: var(--accent-gold-glow);
+  border-radius: 4px;
+  padding: 8px;
+  margin: 0 -8px;
+}
+
+.ref-num {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--accent-gold);
+  flex-shrink: 0;
+  width: 28px;
+  text-align: right;
+}
+
+.ref-text a {
+  color: var(--accent-cyan);
+  text-decoration: none;
+  transition: color 0.15s;
+}
+.ref-text a:hover { color: var(--text-primary); text-decoration: underline; }
+
+.ref-text .ref-desc {
+  color: var(--text-muted);
+}
+
+.back-to-text {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-decoration: none;
+  margin-left: 4px;
+  font-family: var(--font-mono);
+}
+.back-to-text:hover { color: var(--accent-gold); }
+
+/* ═══════════════════════════════════════════
+   RESPONSIVE
+   ═══════════════════════════════════════════ */
+@media (max-width: 920px) {
+  #sidebar { transform: translateX(-100%); }
+  #sidebar.open { transform: translateX(0); box-shadow: 20px 0 60px rgba(0,0,0,0.5); }
+  #sidebar-toggle { display: flex; }
+  #main { margin-left: 0; padding-left: 0; }
+  .content-wrap { padding: 60px 20px 100px; }
+}
+
+/* ═══════════════════════════════════════════
+   ANIMATIONS
+   ═══════════════════════════════════════════ */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.part { animation: fadeUp 0.5s ease both; }
+.part:nth-child(2) { animation-delay: 0.05s; }
+.part:nth-child(3) { animation-delay: 0.1s; }
+.part:nth-child(4) { animation-delay: 0.15s; }
+.part:nth-child(5) { animation-delay: 0.2s; }
+
+/* Grain overlay */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.5;
+}
+
+/* Subtle grid background */
+#main {
+  background-image:
+    linear-gradient(var(--border-dim) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border-dim) 1px, transparent 1px);
+  background-size: 80px 80px;
+  background-position: -1px -1px;
+  background-attachment: fixed;
+}
+
+/* Numbered list inside sections - special treatment */
+.activity-list {
+  list-style: none;
+  padding-left: 0;
+  margin: 16px 0 20px;
+}
+
+.activity-list li {
+  padding: 8px 0 8px 32px;
+  position: relative;
+  border-left: 2px solid var(--border-dim);
+  margin-left: 8px;
+}
+
+.activity-list li::before {
+  content: attr(data-n);
+  position: absolute;
+  left: -12px;
+  top: 8px;
+  width: 22px;
+  height: 22px;
+  background: var(--bg-surface);
+  border: 1px solid var(--accent-gold-dim);
+  border-radius: 50%;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  color: var(--accent-gold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Pipeline steps list */
+.pipeline-list {
+  list-style: none;
+  padding-left: 0;
+  margin: 16px 0;
+  counter-reset: pipeline;
+}
+
+.pipeline-list li {
+  counter-increment: pipeline;
+  padding: 6px 0 6px 36px;
+  position: relative;
+  font-size: 15px;
+}
+
+.pipeline-list li::before {
+  content: counter(pipeline);
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 24px;
+  height: 24px;
+  background: var(--bg-raised);
+  border: 1px solid var(--accent-cyan-dim);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  color: var(--accent-cyan);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Review signals */
+.review-signal {
+  background: var(--bg-card);
+  border: 1px solid var(--border-dim);
+  border-radius: 8px;
+  padding: 16px 20px;
+  margin-bottom: 12px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.review-signal.connected { border-left: 3px solid var(--accent-cyan); }
+.review-signal.unconnected { border-left: 3px solid var(--accent-rose); }
+.review-signal.violation { border-left: 3px solid var(--accent-gold); }
+
+.review-signal strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.review-signal.connected strong { color: var(--accent-cyan); }
+.review-signal.unconnected strong { color: var(--accent-rose); }
+.review-signal.violation strong { color: var(--accent-gold); }
+
+/* Node document fields */
+.node-fields {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0;
+}
+
+.node-fields li {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-dim);
+}
+
+.node-fields li:last-child { border-bottom: none; }
+
+.node-fields code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--accent-cyan);
+  background: var(--bg-code);
+  padding: 2px 6px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  border: 1px solid var(--border-dim);
+}
+
+.key-finding {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-dim);
+}
+.key-finding:last-child { border-bottom: none; }
+.key-finding::before {
+  content: '→';
+  color: var(--accent-gold);
+  font-family: var(--font-mono);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+</style>
+</head>
+<body>
+
+<div id="progress-bar"></div>
+
+<button id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+
+<!-- ═══ SEARCH OVERLAY ═══ -->
+<div id="search-overlay">
+  <div id="search-box">
+    <span class="search-icon">⌕</span>
+    <input id="search-input" type="text" placeholder="Search the design document..." autocomplete="off">
+    <div id="search-results"></div>
+    <div class="search-hint">Press <kbd>Esc</kbd> to close · <kbd>↑↓</kbd> to navigate · <kbd>Enter</kbd> to select</div>
+  </div>
+</div>
+
+<!-- ═══ SIDEBAR ═══ -->
+<nav id="sidebar">
+  <div class="sidebar-brand">
+    <img src="logo.png" alt="IntentNet Explorer" class="sidebar-logo">
+    <h1>IntentNet Explorer</h1>
+    <div class="subtitle">Design Document</div>
+  </div>
+
+  <button class="sidebar-search-btn" id="search-trigger">
+    ⌕ Search...
+    <span class="shortcut">Ctrl K</span>
+  </button>
+
+  <div class="nav-group">
+    <div class="nav-part expanded" data-part="part1"><span class="arrow">▸</span> Part 1</div>
+    <div class="nav-sections">
+      <a class="nav-link" href="#s1-1">1.1 Plans Are Inert Documents</a>
+      <a class="nav-link" href="#s1-2">1.2 The Target Experience</a>
+      <a class="nav-link" href="#s1-3">1.3 Sensemaking for the Factory</a>
+      <a class="nav-link" href="#s1-4">1.4 Plan-Code Drift</a>
+      <a class="nav-link" href="#s1-5">1.5 Code Review as Graph Review</a>
+    </div>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-part expanded" data-part="part2"><span class="arrow">▸</span> Part 2</div>
+    <div class="nav-sections">
+      <a class="nav-link" href="#s2-1">2.1 Five Semantic Layers</a>
+      <a class="nav-link" href="#s2-2">2.2 The Formal Vocabulary</a>
+      <a class="nav-link" href="#s2-3">2.3 Unified Graph Data Model</a>
+    </div>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-part expanded" data-part="part3"><span class="arrow">▸</span> Part 3</div>
+    <div class="nav-sections">
+      <a class="nav-link" href="#s3-1">3.1 Conversation IS the Spec</a>
+      <a class="nav-link" href="#s3-2">3.2 The Empty Graph State</a>
+      <a class="nav-link" href="#s3-3">3.3 GraphRAG Indexer</a>
+      <a class="nav-link" href="#s3-4">3.4 Graphiti Temporal Engine</a>
+      <a class="nav-link" href="#s3-5">3.5 Pre-Generated Documents</a>
+    </div>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-part expanded" data-part="part4"><span class="arrow">▸</span> Part 4</div>
+    <div class="nav-sections">
+      <a class="nav-link" href="#s4-1">4.1 Two Navigation Verbs</a>
+      <a class="nav-link" href="#s4-2">4.2 Semantic Zoom Levels</a>
+      <a class="nav-link" href="#s4-3">4.3 Multi-Layer 3D Stack</a>
+      <a class="nav-link" href="#s4-4">4.4 Node Page View</a>
+      <a class="nav-link" href="#s4-5">4.5 Viewer as STORM Session</a>
+      <a class="nav-link" href="#s4-6">4.6 Reader-Authored Understanding</a>
+    </div>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-part expanded" data-part="part5"><span class="arrow">▸</span> Part 5</div>
+    <div class="nav-sections">
+      <a class="nav-link" href="#s5-1">5.1 The Code Symbol Layer</a>
+      <a class="nav-link" href="#s5-2">5.2 Code Review as Outcome</a>
+    </div>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-part expanded" data-part="part6"><span class="arrow">▸</span> Part 6</div>
+    <div class="nav-sections">
+      <a class="nav-link" href="#s6-1">6.1 Storage: cxdb</a>
+      <a class="nav-link" href="#s6-2">6.2 Attractor DAG</a>
+      <a class="nav-link" href="#s6-3">6.3 StrongDM ID</a>
+      <a class="nav-link" href="#s6-4">6.4 Sync: Fluid Framework</a>
+      <a class="nav-link" href="#s6-5">6.5 Rendering: Bevy ECS</a>
+      <a class="nav-link" href="#s6-6">6.6 Deployment Model</a>
+      <a class="nav-link" href="#s6-7">6.7 JSON Canvas</a>
+      <a class="nav-link" href="#s6-8">6.8 Extraction Pipeline</a>
+    </div>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-part expanded" data-part="part7"><span class="arrow">▸</span> Part 7</div>
+    <div class="nav-sections">
+      <a class="nav-link" href="#s7-1">7.1 Systems Worth Studying</a>
+      <a class="nav-link" href="#s7-2">7.2 Key Research Findings</a>
+    </div>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-part expanded" data-part="part8"><span class="arrow">▸</span> Part 8</div>
+    <div class="nav-sections">
+      <a class="nav-link" href="#s8">8 Open Questions</a>
+    </div>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-part expanded" data-part="part9"><span class="arrow">▸</span> Part 9</div>
+    <div class="nav-sections">
+      <a class="nav-link" href="#s9">9 System in One Picture</a>
+    </div>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-part expanded" data-part="part10"><span class="arrow">▸</span> Part 10</div>
+    <div class="nav-sections">
+      <a class="nav-link" href="#s10-1">10.1 Named Subsystems</a>
+      <a class="nav-link" href="#s10-2">10.2 Radar Comparison</a>
+      <a class="nav-link" href="#s10-3">10.3 Design Critique</a>
+      <a class="nav-link" href="#s10-4">10.4 Execution Philosophies</a>
+      <a class="nav-link" href="#s10-5">10.5 General Patterns</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ═══ MAIN CONTENT ═══ -->
+<main id="main">
+<div class="content-wrap">
+
+<!-- HERO -->
+<header class="hero">
+  <h1><span>IntentNet Explorer</span></h1>
+  <blockquote class="hero-quote">"A plan is a model of intent, not a document."</blockquote>
+  <p class="purpose">IntentNet Explorer turns plans, specs, and architectural conversations into interactive, spatially navigable knowledge graphs. Every major design decision, open question, and architectural choice is documented here — not to be prescriptive about implementation, but to establish the conceptual foundations so an agent can reason about, extend, and challenge this design.</p>
+</header>
+
+<!-- ═══════════════════════════════════════════
+     PART 1: THE CORE PROBLEM
+     ═══════════════════════════════════════════ -->
+<article class="part" id="part1">
+  <div class="part-header" onclick="togglePart(this)">
+    <span class="part-number">PART 1</span>
+    <span class="part-title">The Core Problem</span>
+    <span class="part-toggle">▾</span>
+  </div>
+  <div class="part-body">
+
+    <section class="section" id="s1-1">
+      <h3 class="section-heading"><span class="num">1.1</span> Plans Are Inert Documents</h3>
+      <p>Most plan-viewing experiences treat plans as static prose artifacts. You read them linearly, you cannot see the structure, you cannot follow threads across sections, you cannot ask questions anchored to specific claims, and you cannot see how a decision in section 4 relates to a constraint in section 9. The plan is dead on arrival.</p>
+      <p>The reframe: <strong>a plan is a model of intent, not a document.</strong> It is a multi-layered graph of concepts, decisions, principles, work items, risks, and code — all of which relate to each other in typed, directional ways. The document is just one serialization of that model.</p>
+    </section>
+
+    <section class="section" id="s1-2">
+      <h3 class="section-heading"><span class="num">1.2</span> The Target Experience</h3>
+      <p>The target experience is inspired by Cities Skylines and real-time strategy games: the ability to zoom all the way out and see the whole system as a high-level topology, then drill all the way in to a single node and understand what it means, what depends on it, what decision produced it, and what code implements it. This is a native desktop experience targeting consoles, handhelds, and PCs — an RTS-inspired visualization, not a web application. Sensemaking is fundamentally spatial — people need to navigate a space, not scroll a document.</p>
+      <p>The viewer should enable three activities that no existing tool combines:</p>
+      <ol class="activity-list">
+        <li data-n="1"><strong>Browsing</strong> — navigate the graph spatially, follow edges, zoom between levels of detail</li>
+        <li data-n="2"><strong>Internalizing</strong> — click a node and get a rich page of content: prose, linked concepts, questions, decisions</li>
+        <li data-n="3"><strong>Question capture</strong> — pin questions to specific nodes; questions become first-class graph objects that can be resolved, escalated, or become architectural decisions</li>
+      </ol>
+    </section>
+
+    <section class="section" id="s1-3">
+      <h3 class="section-heading"><span class="num">1.3</span> The Sensemaking Layer for an Agentic Factory</h3>
+      <p>The StrongDM Software Factory describes an agentic loop for building software: <strong>Seed → Validation Harness → Feedback Loop. Tokens are the fuel.</strong> The seed is the starting intent (a spec, a screenshot, an existing codebase). The harness validates outputs against real customers, real integrations, real economics. The feedback loop reintroduces sample outputs as inputs until the system converges.</p>
+      <p>IntentNet Explorer is the <strong>sensemaking surface</strong> for that loop. Each component of the Factory maps to a layer of the system:</p>
+      <ul>
+        <li><strong>The Factory's Seed is the plan graph.</strong> The Factory assumes you have a seed; IntentNet Explorer makes that seed navigable, interrogable, and structurally explicit. A spec dropped into the system is not consumed and forgotten — it becomes a live graph that agents and humans can query, challenge, and extend.</li>
+        <li><strong>The Factory's Validation Harness is the traceability layer.</strong> Does every code symbol trace back to an intention in the graph? The harness checks outputs against intent. IntentNet Explorer's traceability graph does the same — unconnected symbols surface as gaps, drift detection catches intent violations, and the whole review loop is a continuous harness run.</li>
+        <li><strong>The Factory's Feedback Loop is the conversation-as-extraction pipeline.</strong> Reader questions become graph nodes. Answered questions become new edges. Updated edges trigger document regeneration. Outputs become inputs. The graph grows through conversation — the same self-correcting cycle the Factory describes, applied to sensemaking rather than code generation.</li>
+        <li><strong>"Tokens are the fuel" maps to the open type registry.</strong> The Factory says to convert obstacles into representations models can understand — traces, screen captures, transcripts, incident replays. Each of those is a <code>com.plan.*</code> type appended as a turn in cxdb. The graph ingests anything the Factory produces.</li>
+      </ul>
+      <p>The vision: an agent running the Factory loop looks at IntentNet Explorer to understand the current state of the seed, decide what to build next, and verify that what was built matches what was intended. A human does the same — at a different zoom level, on the same graph.</p>
+      <p>The Factory's loop is an abstraction. Three concrete products implement it, and each maps directly to IntentNet Explorer's architecture:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Factory Product</th><th>IntentNet Explorer Layer</th><th>Role</th></tr></thead>
+          <tbody>
+            <tr><td><strong>cxdb</strong></td><td>Storage (§6.1)</td><td>The graph substrate — turns, entities, blobs. The unified store beneath all five semantic layers.</td></tr>
+            <tr><td><strong>Attractor</strong></td><td>Execution visibility (§6.2)</td><td>The DAG-of-phases engine that agents traverse. IntentNet Explorer visualizes where in the DAG the agent is, what phase completed, what edge was taken.</td></tr>
+            <tr><td><strong>StrongDM ID</strong></td><td>Provenance / authorship (§6.3)</td><td>Every node needs a "who." ID provides identity for humans, workloads, and agents — the authenticated author behind every <code>[EXTRACTED]</code> edge.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>These are one implementation of patterns that could come from other systems — any append-only store, any DAG executor, any identity provider could fill the same roles. The Factory demonstrates a coherent stack where all three are designed together. For readers interested in the Factory's approach, see <a href="https://factory.strongdm.ai">factory.strongdm.ai</a>.</p>
+    </section>
+
+    <section class="section" id="s1-4">
+      <h3 class="section-heading"><span class="num">1.4</span> Plan-Code Drift as a System Integrity Problem</h3>
+      <p>Untraced code is like an untyped value in a strongly typed system — it is a structural defect, not a style issue. A code symbol that exists outside the plan graph is not merely undocumented; it is <em>unaccounted for</em>. It may implement an intention that was never articulated, contradict a principle that was never checked, or duplicate a concept that already exists under a different name.</p>
+      <div class="axiom">
+        <p>The system axiom: <strong>false positives are cheap; undetected drift is expensive.</strong> A traceability check that flags a symbol the author already intended is a two-second dismiss. A symbol that silently drifts from the plan's intent graph is a compounding integrity failure — every downstream decision that assumes the plan is accurate is now wrong. The cost asymmetry is extreme, so the system defaults to flagging aggressively and lets the author dismiss cheaply.</p>
+      </div>
+    </section>
+
+    <section class="section" id="s1-5">
+      <h3 class="section-heading"><span class="num">1.5</span> Code Review as Graph Review</h3>
+      <p>As a project progresses, code review should include a construction and commit of a <strong>code mapping</strong> — a connection between code symbols and the plan's concept graph. Unconnected parts of the symbol graph need explaining. Connected parts inform the review. Reviews should be about <strong>functionality and intent</strong>, not just diff lines. The gap between what the plan specifies and what the symbol graph covers <em>is</em> the review surface.</p>
+    </section>
+
+  </div>
+</article>
+
+<!-- ═══════════════════════════════════════════
+     PART 2: THE GRAPH MODEL
+     ═══════════════════════════════════════════ -->
+<article class="part" id="part2">
+  <div class="part-header" onclick="togglePart(this)">
+    <span class="part-number">PART 2</span>
+    <span class="part-title">The Graph Model</span>
+    <span class="part-toggle">▾</span>
+  </div>
+  <div class="part-body">
+
+    <section class="section" id="s2-1">
+      <h3 class="section-heading"><span class="num">2.1</span> A Plan Has Five Semantic Layers</h3>
+      <p>A plan is not a flat list of items. It has at least five distinct semantic layers, each with its own graph topology and visualization idiom:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Layer</th><th>Content</th><th>Best Visualization</th><th>Key Question</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Axioms / Principles</strong></td><td>Constraints, first-order beliefs, non-negotiables</td><td>Flat list with tag/weight clustering</td><td>"What is this design optimizing for?"</td></tr>
+            <tr><td><strong>Concepts / Ontology</strong></td><td>Domain entities and semantic relationships</td><td>Labeled directed concept map</td><td>"What is this thing and how does it relate?"</td></tr>
+            <tr><td><strong>Work Items</strong></td><td>Epics, tasks, sub-tasks with dependencies</td><td>DAG, WBS tree</td><td>"What gets built and in what order?"</td></tr>
+            <tr><td><strong>Decisions / ADRs</strong></td><td>Choices made, options considered, consequences</td><td>Timeline + provenance graph</td><td>"Why does it work this way?"</td></tr>
+            <tr><td><strong>Risks / Assumptions</strong></td><td>Unknowns, bets, potential failure modes</td><td>Heat map or causal loop</td><td>"What could go wrong?"</td></tr>
+            <tr><td><strong>Traceability</strong></td><td>Code-to-plan links, coverage gaps, drift signals</td><td>Coverage overlay, orphan highlight</td><td>"Is every code symbol accounted for in the plan graph?"</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Below all five sits the <strong>Code Symbol layer</strong> — the AST-derived graph of the actual codebase. The code layer is special: the code IS the document for that layer. No generation needed.</p>
+    </section>
+
+    <section class="section" id="s2-2">
+      <h3 class="section-heading"><span class="num">2.2</span> The Formal Vocabulary</h3>
+      <p>Plans contain several types of knowledge that are rarely named explicitly:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Term</th><th>Definition</th><th>Where It Appears</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Constraint</strong></td><td>A rule the design cannot violate</td><td>arc42 §2, SpecKit constitution</td></tr>
+            <tr><td><strong>Principle / Axiom</strong></td><td>A first-order belief guiding tradeoff decisions</td><td>HVE Working Agreement, SpecKit constitution</td></tr>
+            <tr><td><strong>Architectural Decision (ADR)</strong></td><td>A specific choice made with context and consequences</td><td>Architecture Decision Records</td></tr>
+            <tr><td><strong>Quality Attribute</strong></td><td>A non-functional requirement (perf, security, reliability)</td><td>arc42 §10, ISO 25010</td></tr>
+            <tr><td><strong>Dependency</strong></td><td>Directional relationship where one thing requires another</td><td>Graph edges</td></tr>
+            <tr><td><strong>Risk</strong></td><td>A decision or uncertainty with negative potential</td><td>arc42 §11</td></tr>
+            <tr><td><strong>Assumption</strong></td><td>An unstated belief the plan relies on being true</td><td>Rarely captured — a known gap</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" id="s2-3">
+      <h3 class="section-heading"><span class="num">2.3</span> The Unified Graph Data Model</h3>
+      <p>The underlying store is a <strong>temporal property graph</strong> — append-only, nodes and edges only grow (invalidation replaces deletion):</p>
+      <pre data-lang="schema"><code><span class="ty">EntityNode</span> {
+  <span class="field">id</span>: node_id
+  <span class="field">type</span>: <span class="str">"concept"</span> | <span class="str">"axiom"</span> | <span class="str">"work_item"</span> | <span class="str">"decision"</span> | <span class="str">"risk"</span> | <span class="str">"symbol"</span> | <span class="str">"turn"</span>
+  <span class="field">label</span>: string
+  <span class="field">properties</span>: {}
+  <span class="field">valid_from</span>: timestamp
+  <span class="field">valid_to</span>: timestamp | null  <span class="cm">// null = currently valid</span>
+}
+
+<span class="ty">EdgeTypes</span>:
+  <span class="node-type">TurnNode</span> → <span class="edge-type">[EXTRACTED]</span> → <span class="node-type">EntityNode</span>   <span class="cm">// provenance</span>
+  <span class="node-type">TurnNode</span> → <span class="edge-type">[PARENT]</span> → <span class="node-type">TurnNode</span>        <span class="cm">// conversation DAG structure</span>
+  <span class="node-type">EntityNode</span> → <span class="edge-type">[RELATES_TO]</span> → <span class="node-type">EntityNode</span> <span class="cm">// semantic relationship (typed)</span>
+  <span class="node-type">EntityNode</span> → <span class="edge-type">[INVALIDATES]</span> → <span class="node-type">EntityNode</span> <span class="cm">// temporal evolution</span>
+  <span class="node-type">EntityNode</span> → <span class="edge-type">[IMPLEMENTS]</span> → <span class="node-type">EntityNode</span>  <span class="cm">// code → concept traceability</span>
+  <span class="node-type">EntityNode</span> → <span class="edge-type">[CONSTRAINS]</span> → <span class="node-type">EntityNode</span>  <span class="cm">// principle → decision</span>
+  <span class="node-type">EntityNode</span> → <span class="edge-type">[DEPENDS_ON]</span> → <span class="node-type">EntityNode</span>  <span class="cm">// work item → work item</span></code></pre>
+      <p>Critically: <strong>turns and extracted entities are both nodes in the same graph.</strong> There is no separate "conversation store" and "knowledge store." Every message, every tool call, every extraction result is a typed node. The <code>[EXTRACTED]</code> edge is the provenance link. The <code>[PARENT]</code> edge is the conversation branching structure.</p>
+      <p>Concrete cxdb type registry examples show how this works in practice:</p>
+      <pre data-lang="cxdb types"><code><span class="type-id">com.plan.Principle</span>      → { <span class="field">name</span>, <span class="field">weight</span>, <span class="field">rationale</span> }
+<span class="type-id">com.plan.Concept</span>        → { <span class="field">label</span>, <span class="field">layer</span>, <span class="field">definition</span> }
+<span class="type-id">com.plan.Edge</span>           → { <span class="field">source_id</span>, <span class="field">target_id</span>, <span class="field">edge_type</span>, <span class="field">confidence</span> }
+<span class="type-id">com.plan.EdgeUpdate</span>     → { <span class="field">edge_id</span>, <span class="field">new_weight</span>, <span class="field">reason</span> }  <span class="cm">// invalidates prior edge</span>
+<span class="type-id">com.plan.WorkItem</span>       → { <span class="field">title</span>, <span class="field">status</span>, <span class="field">depends_on</span>[] }
+<span class="type-id">com.plan.ADR</span>            → { <span class="field">title</span>, <span class="field">context</span>, <span class="field">decision</span>, <span class="field">consequences</span>[] }
+<span class="type-id">com.plan.ReaderQuestion</span> → { <span class="field">anchored_node_id</span>, <span class="field">text</span>, <span class="field">status</span> }</code></pre>
+      <p>Entity extraction is just appending turns with different type IDs. An agent that extracts a principle appends a <code>com.plan.Principle</code> turn. An agent that detects a new relationship appends a <code>com.plan.Edge</code> turn. A reader who pins a question appends a <code>com.plan.ReaderQuestion</code> turn. The graph grows uniformly — no special APIs, no separate stores.</p>
+      <p>The convergent graph model — where all contributions resolve to a single shared structure — has a parallel in Yegge's Beads system.<a href="#ref26" class="fnref" data-fn="26">26</a> Beads uses Dolt (a versioned SQL database with cell-level merge semantics) as its graph store, enabling branch-and-merge workflows on structured data rather than append-only growth. Where cxdb achieves convergence through append-only turns and invalidation edges, Dolt achieves it through SQL-native branching and three-way merge. The tradeoff: append-only is simpler and auditable (every state is reachable by replaying turns), but branch-and-merge is more expressive for parallel work (contributors work on branches and merge results). IntentNet Explorer's append-only model is a design choice, not the only option — Beads demonstrates the alternative.</p>
+    </section>
+
+  </div>
+</article>
+
+<!-- ═══════════════════════════════════════════
+     PART 3: CONVERSATION AS EXTRACTION PIPELINE
+     ═══════════════════════════════════════════ -->
+<article class="part" id="part3">
+  <div class="part-header" onclick="togglePart(this)">
+    <span class="part-number">PART 3</span>
+    <span class="part-title">Conversation as the Extraction Pipeline</span>
+    <span class="part-toggle">▾</span>
+  </div>
+  <div class="part-body">
+
+    <section class="section" id="s3-1">
+      <h3 class="section-heading"><span class="num">3.1</span> The Conversation IS the Spec</h3>
+      <p>There is no meaningful difference between "a long spec dropped as a first message" and "a conversation that grew into a spec over 40 messages." Both are a sequence of timestamped episodes. The extraction pipeline processes the corpus and builds the graph.</p>
+      <ul>
+        <li><strong>Spec-first flow</strong>: graph grows deductively — extract what's already stated</li>
+        <li><strong>Conversation-first flow</strong>: graph grows inductively — system detects structural gaps and asks questions to fill them</li>
+      </ul>
+      <p>The questions the system asks are the <em>missing edges made legible</em>. When the user answers them, they are drawing the graph through conversation.</p>
+      <p>This deductive/inductive distinction maps to what the StrongDM Factory calls <strong>Shift Work</strong> — the deliberate handoff between interactive and non-interactive modes. Spec-first (deductive) growth is non-interactive: the intent is fully articulated, hand it to an execution engine like Attractor (§6.2). Conversation-first (inductive) growth is interactive: intent is still forming, and the graph grows through human-agent dialogue. The plan graph records which mode produced each node, making the boundary between interactive and autonomous work visible. For readers interested in the Factory's framing, see <a href="https://factory.strongdm.ai/techniques/shift-work">factory.strongdm.ai/techniques/shift-work</a>.</p>
+      <p>Microsoft's HVE Core framework reinforces this from the opposite direction: its RPI workflow mandates that agents be <em>constrained from implementation during the research phase</em> — "AI can't tell the difference between investigating and implementing. When constrained from direct implementation, AI stops optimizing for plausible code and starts optimizing for verified truth."<a href="#ref25" class="fnref" data-fn="25">25</a> The constraint is structural, not advisory: each RPI phase runs in a separate context, producing persistent artifacts (files, not chat history) before handing off. This is Shift Work made concrete — phase boundaries are enforced context resets, and each phase's output is a typed artifact that the next phase consumes.</p>
+    </section>
+
+    <section class="section" id="s3-2">
+      <h3 class="section-heading"><span class="num">3.2</span> The Empty Graph State</h3>
+      <p>When a user opens a new plan with one sentence, the viewer should not show a blank canvas. It should show:</p>
+      <ul>
+        <li>The 2–3 extracted nodes floating in space</li>
+        <li>Explicit <strong>unexplored regions</strong> — implied concepts not yet articulated</li>
+        <li>System-generated questions: "You mentioned an API — who are the consumers? What are the latency requirements?"</li>
+      </ul>
+      <p>This is the STORM pre-writing phase applied to plan authoring: the system generates questions across multiple perspectives before the graph is dense enough to document.<a href="#ref1" class="fnref" data-fn="1">1</a></p>
+    </section>
+
+    <section class="section" id="s3-3">
+      <h3 class="section-heading"><span class="num">3.3</span> GraphRAG as the Initial Indexer</h3>
+      <p>When a long spec is provided, Microsoft GraphRAG provides the indexing pipeline:<a href="#ref2" class="fnref" data-fn="2">2</a></p>
+      <ol class="pipeline-list">
+        <li>Chunk text → extract entities and relationships per chunk via LLM prompts</li>
+        <li>Merge duplicate entities across chunks → weighted edges</li>
+        <li>Run Leiden community detection → hierarchical clusters</li>
+        <li>Generate community summaries bottom-up → each community gets an LLM-written summary</li>
+        <li>Answer global sensemaking questions against summaries via map-reduce</li>
+      </ol>
+      <p>GraphRAG outperforms naive RAG specifically for "What are the main themes?" type questions — exactly what's needed when internalizing a plan.<a href="#ref2" class="fnref" data-fn="2">2</a></p>
+    </section>
+
+    <section class="section" id="s3-4">
+      <h3 class="section-heading"><span class="num">3.4</span> Graphiti as the Temporal Memory Engine</h3>
+      <p>Graphiti (open source, from getzep) provides the incremental temporal graph layer:<a href="#ref3" class="fnref" data-fn="3">3</a><a href="#ref4" class="fnref" data-fn="4">4</a></p>
+      <ul>
+        <li><strong>Episode subgraph</strong>: raw timestamped messages/events</li>
+        <li><strong>Semantic entity subgraph</strong>: extracted facts, continuously updated as new episodes arrive</li>
+        <li><strong>Community subgraph</strong>: dynamically clustered groups with LLM-generated summaries</li>
+      </ul>
+      <p>Key feature: <strong>bitemporal modeling</strong> — every edge has both an event time (when it happened) and an ingestion time (when the system learned about it). When a reader's question resolves and updates an edge, the graph remembers why it changed, with provenance pointing back to the question turn.<a href="#ref5" class="fnref" data-fn="5">5</a></p>
+    </section>
+
+    <section class="section" id="s3-5">
+      <h3 class="section-heading"><span class="num">3.5</span> Pre-Generated Documents Per Cluster</h3>
+      <p>The plan viewer does not generate documents on demand. Documents are <strong>pre-generated at index time</strong> for every community cluster in the Leiden hierarchy:<a href="#ref2" class="fnref" data-fn="2">2</a><a href="#ref6" class="fnref" data-fn="6">6</a></p>
+      <ul>
+        <li>Leaf community → 2–3 page deep-dive generated from nodes + edge narratives</li>
+        <li>Mid community → synthesis of children's documents</li>
+        <li>Root community → executive overview</li>
+      </ul>
+      <p>When a reader navigates to a node and opens its page, they get the pre-generated document instantly. When a new turn invalidates an edge, only the affected leaf community documents regenerate, then bubble updated summaries up the hierarchy.</p>
+      <p>This Leiden hierarchy is an instance of what the StrongDM Factory calls a <strong>pyramid summary</strong> — reversible summarization at multiple zoom levels. Each level of the hierarchy is a different compression ratio of the same information: the leaf is the full-fidelity extraction, the mid-level is a lossy but navigable synthesis, the root is the executive compression. The pyramid is "reversible" because every summary node links back to the nodes it summarized — a reader can always drill down from the compressed view to the source. For readers interested in this pattern, see <a href="https://factory.strongdm.ai/techniques/pyramid-summaries">factory.strongdm.ai/techniques/pyramid-summaries</a>.</p>
+      <p>Beads takes a complementary approach to the compaction problem: rather than hierarchical summarization, it uses <em>semantic memory decay</em> — closed tasks are progressively summarized and their detail pruned, while open tasks retain full fidelity.<a href="#ref26" class="fnref" data-fn="26">26</a> This is compaction driven by task lifecycle rather than community structure, and the two approaches could compose: Leiden hierarchy for spatial compression, semantic decay for temporal compression.</p>
+      <p>The document for a node includes:</p>
+      <ul class="node-fields">
+        <li><code>source_excerpt</code> raw text it was extracted from</li>
+        <li><code>summary</code> LLM-generated if source is fragmented</li>
+        <li><code>questions</code> reader-pinned questions</li>
+        <li><code>edges_narrative</code> LLM-generated sentence describing all connections in plain language</li>
+        <li><code>linked_nodes</code> inline hyperlinks to related nodes that navigate the graph</li>
+      </ul>
+    </section>
+
+  </div>
+</article>
+
+<!-- ═══════════════════════════════════════════
+     PART 4: THE VISUALIZATION SYSTEM
+     ═══════════════════════════════════════════ -->
+<article class="part" id="part4">
+  <div class="part-header" onclick="togglePart(this)">
+    <span class="part-number">PART 4</span>
+    <span class="part-title">The Visualization System</span>
+    <span class="part-toggle">▾</span>
+  </div>
+  <div class="part-body">
+
+    <section class="section" id="s4-1">
+      <h3 class="section-heading"><span class="num">4.1</span> Two Navigation Verbs, Not One</h3>
+      <p>Most graph viewers conflate two fundamentally different navigation operations. This viewer separates them:</p>
+      <p><strong>Zoom / Focus</strong> (semantic zoom within a layer):</p>
+      <ul>
+        <li>Zoom out → community clusters as labeled bubbles</li>
+        <li>Zoom in → individual nodes with properties</li>
+        <li>This answers: "how much detail?"</li>
+        <li>Interaction: scroll wheel, pinch gesture</li>
+      </ul>
+      <p><strong>Dive / Surface</strong> (layer traversal, Z-axis):</p>
+      <ul>
+        <li>Press a key while focused on a concept node → it "descends" and the Code layer rises</li>
+        <li>You are now seeing all code symbols that implement this concept</li>
+        <li>This answers: "what is this in terms of ___?"</li>
+        <li>Interaction: keyboard layer shortcuts, context menu</li>
+      </ul>
+      <p>The analogy is Fez and Miegakure: the same space has fundamentally different structure when viewed from different dimensional perspectives — rotating the world reveals paths that didn't exist before. Layer traversal is a dimensional perspective shift. The node is constant; the layer determines which edges are visible.</p>
+    </section>
+
+    <section class="section" id="s4-2">
+      <h3 class="section-heading"><span class="num">4.2</span> Semantic Zoom Levels Per Layer</h3>
+      <p>Each layer has its own LOD (level of detail) representation:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Zoom Level</th><th>What Renders</th><th>Analogy</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Universe</strong></td><td>Community clusters as labeled force-directed bubbles</td><td>City overview, district heat maps</td></tr>
+            <tr><td><strong>District</strong></td><td>Concept subgraph — a domain area and its edges</td><td>Neighborhood, road network</td></tr>
+            <tr><td><strong>Block</strong></td><td>Single node with direct edges visible</td><td>A building and its connections</td></tr>
+            <tr><td><strong>Street</strong></td><td>Node properties, linked code symbols, pinned questions</td><td>Inside a building</td></tr>
+            <tr><td><strong>Citizen</strong></td><td>A specific code symbol, one commit, one resolved question</td><td>One person's activity</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Each level is a <strong>different representation</strong>, not just a different scale. A community cluster at Universe renders as a labeled bubble. The same cluster at Block renders as a card with metadata. The same cluster at Citizen renders as a prose document with inline links.</p>
+      <p>Each zoom level is a different compression ratio of the same underlying information — the same principle behind pyramid summaries (§3.5). Universe is the highest compression; Citizen is lossless. The semantic zoom stack is the pyramid summary made interactive.</p>
+    </section>
+
+    <section class="section" id="s4-3">
+      <h3 class="section-heading"><span class="num">4.3</span> The Multi-Layer 3D Stack (2.5D)</h3>
+      <p>The five semantic layers are spatially separated in Z. Each layer is its own 2D graph on its own plane. Inter-layer edges appear as vertical connectors between planes. This makes traceability chains visually obvious: a principle node at the top connects vertically through concept → work item → decision → code symbol at the bottom. A broken vertical chain is a visible gap.</p>
+      <p>The interaction model: <strong>2.5D</strong> — you inhabit one layer at a time in 2D, with inter-layer edges as faint vertical connectors that glow on hover. The "lift to 3D" gesture shows the full stack orientation for orientation, then "settles" back to 2D for work. Think Google Maps 3D terrain vs. flat mode: 3D orients, 2D navigates. The dimensional shift is inspired by how games like Fez use perspective rotation as a core mechanic, not just a camera mode — the shift itself reveals structure.</p>
+      <p>Crucially: <strong>a node's visible edges are filtered by the currently active layer pair.</strong> The same node viewed through the Decisions layer shows ADRs that affected it. Viewed through the Code layer, it shows implementations. The layer you inhabit determines which edges are visible.</p>
+    </section>
+
+    <section class="section" id="s4-4">
+      <h3 class="section-heading"><span class="num">4.4</span> Node Page View (The Readable Thing)</h3>
+      <p>Clicking a node opens a <strong>page</strong>, not a tooltip. The page is:</p>
+      <ul>
+        <li>The pre-generated cluster document or source prose section for this node</li>
+        <li>Inline links to related nodes (clicking navigates the graph and centers on that node)</li>
+        <li>Questions pinned to this node (open and resolved)</li>
+        <li>Code symbols that implement it (if any)</li>
+        <li>Decisions that affected it</li>
+        <li>The <code>edges_narrative</code> — an LLM sentence describing all connections in plain language</li>
+      </ul>
+      <p>The graph is the map. The page is the territory. Both modes share navigation: from graph, click node → open page. From page, click a linked concept → jump to it in graph and center viewport.</p>
+    </section>
+
+    <section class="section" id="s4-5">
+      <h3 class="section-heading"><span class="num">4.5</span> The Viewer Is Also a STORM Session</h3>
+      <p>The interaction model mirrors Stanford STORM's Co-STORM approach: the mind-map/graph on the left, the document on the right, the conversation in the middle. For the plan viewer:<a href="#ref1" class="fnref" data-fn="1">1</a></p>
+      <ul>
+        <li><strong>Left</strong>: the graph (semantic zoom canvas)</li>
+        <li><strong>Right</strong>: pre-generated document for currently focused node/cluster</li>
+        <li><strong>Bottom/middle</strong>: the conversation — questions, annotations, clarifications</li>
+      </ul>
+      <p>Every question typed in the conversation is a turn in the graph. If the answer changes an edge, affected documents regenerate. The document on the right is always a live reflection of the current graph state for that cluster — not a static export.</p>
+    </section>
+
+    <section class="section" id="s4-6">
+      <h3 class="section-heading"><span class="num">4.6</span> Reader-Authored Understanding</h3>
+      <p>Research on concept mapping shows that the <em>act of constructing</em> a map produces better understanding than reading, because it forces externalization of relationships and resolution of ambiguities. The viewer supports:<a href="#ref7" class="fnref" data-fn="7">7</a><a href="#ref8" class="fnref" data-fn="8">8</a></p>
+      <ul>
+        <li><strong>Reader-authored concept maps</strong>: the reader draws their own understanding of the plan's concepts, then diffs it against the author's model. Gaps = gaps in understanding.</li>
+        <li><strong>Annotation as graph construction</strong>: not just "add a comment" but "claim this node means X, connect it to Y with edge type Z."</li>
+        <li><strong>Personal view state</strong>: each reader's exploration path, questions, and annotations are their own sensemaking session — a temporal overlay on the author's graph, same node IDs, different provenance.</li>
+      </ul>
+    </section>
+
+  </div>
+</article>
+
+<!-- ═══════════════════════════════════════════
+     PART 5: CODE MAPPING AND THE REVIEW LOOP
+     ═══════════════════════════════════════════ -->
+<article class="part" id="part5">
+  <div class="part-header" onclick="togglePart(this)">
+    <span class="part-number">PART 5</span>
+    <span class="part-title">Code Mapping and the Review Loop</span>
+    <span class="part-toggle">▾</span>
+  </div>
+  <div class="part-body">
+
+    <section class="section" id="s5-1">
+      <h3 class="section-heading"><span class="num">5.1</span> The Code Symbol Layer</h3>
+      <p>At commit time, the code mapping pipeline:</p>
+      <ol class="pipeline-list">
+        <li><strong>AST parse the diff</strong> — Tree-sitter parses changed files, produces a symbol graph delta (new/deleted/modified nodes)</li>
+        <li><strong>Merge delta into plan graph</strong> — new/modified symbols become nodes; LLM infers edge type (<code>implements</code>, <code>violates_constraint</code>, <code>extends_concept</code>)</li>
+        <li><strong>Unconnected symbol detection</strong> — any code symbol with no edge to the plan graph is flagged as a PR review trigger</li>
+        <li><strong>Intent drift detection</strong> — a symbol previously connected to concept X is now semantically closer to concept Y (cosine similarity). Flag as potential scope drift.</li>
+      </ol>
+    </section>
+
+    <section class="section" id="s5-2">
+      <h3 class="section-heading"><span class="num">5.2</span> Code Review as Outcome Review</h3>
+      <p>The PR is not a diff of code. It is a diff of the <strong>code-to-plan traceability graph</strong>. Three review signals:</p>
+      <div class="review-signal connected">
+        <strong>Connected symbols</strong>
+        "This PR modifies <code>AuthService.validateToken()</code> which implements concept <code>[Identity Verification]</code> and satisfies ADR-004. Consistent with principle <code>stateless auth</code>."
+      </div>
+      <div class="review-signal unconnected">
+        <strong>Unconnected symbols</strong>
+        "This PR adds <code>utils/tempFix.js</code> — no plan connection. Author must link it to an existing concept or create a new one and justify it."
+      </div>
+      <div class="review-signal violation">
+        <strong>Edge violations</strong>
+        "This commit creates dependency <code>PaymentModule → UserModule</code>. The plan graph shows this edge should go the other direction. Possible architectural violation."
+      </div>
+      <p>Unconnected symbols are not a style violation. They are a <strong>semantic gap</strong> in the traceability graph and are a PR blocker. This can be enforced as a CI check.</p>
+    </section>
+
+  </div>
+</article>
+
+<!-- ═══════════════════════════════════════════
+     PART 6: THE TECHNICAL STACK
+     ═══════════════════════════════════════════ -->
+<article class="part" id="part6">
+  <div class="part-header" onclick="togglePart(this)">
+    <span class="part-number">PART 6</span>
+    <span class="part-title">The Technical Stack</span>
+    <span class="part-toggle">▾</span>
+  </div>
+  <div class="part-body">
+
+    <section class="section" id="s6-1">
+      <h3 class="section-heading"><span class="num">6.1</span> Storage: The Unified Turn + Entity Graph</h3>
+      <p><strong>cxdb</strong> (StrongDM, Rust, open source) is an append-only turn DAG with a TCP binary protocol and HTTP gateway. Its type registry uses reverse-domain notation and stores typed blobs against content-addressed storage.<a href="#ref9" class="fnref" data-fn="9">9</a><a href="#ref10" class="fnref" data-fn="10">10</a></p>
+      <p>cxdb must be <strong>embedded as a library crate</strong>, not run as a separate server. For a local-first native desktop experience, running a separate database process is incoherent — it introduces IPC overhead, deployment coordination, and a network hop that has no justification when the storage engine and renderer share the same address space. Embedding is not a pragmatic shortcut; it is the only architecture consistent with the design intent. The Bevy binary links cxdb as a Rust crate, giving direct in-process access to the turn DAG with zero serialization cost.</p>
+      <p>The key insight: cxdb's type system is an <strong>open registry</strong>. You define custom types:</p>
+      <ul>
+        <li><code>com.planviewer.ConceptNode</code></li>
+        <li><code>com.planviewer.TypedEdge</code></li>
+        <li><code>com.planviewer.CommunityCluster</code></li>
+        <li><code>com.planviewer.ADR</code></li>
+      </ul>
+      <p>Extraction agents appending extracted entities are just appending turns with different type IDs. <strong>Turns and entities are the same graph</strong> — the <code>[EXTRACTED]</code> edge is the provenance link. There is no separate knowledge store.</p>
+    </section>
+
+    <section class="section" id="s6-2">
+      <h3 class="section-heading"><span class="num">6.2</span> Execution Visibility: Attractor's DAG-of-Phases</h3>
+      <p>Attractor (StrongDM, open source, 20+ implementations) is a non-interactive coding agent structured as a DAG of phases. Each node is a development phase with a core prompt — Implement, Identify, Optimize, Validate — and edges are natural-language conditions evaluated by the LLM. The DAG is deterministic (same graph, same traversal given the same conditions), observable at every node transition, resumable from any checkpoint, and composable (sub-DAGs nest inside parent phases).</p>
+      <p>The DAG-of-phases pattern is not unique to Attractor. Microsoft's HVE Core implements a parallel version — its RPI (Research → Plan → Implement → Review) workflow is a four-phase pipeline where each phase has a specialized agent, produces typed artifacts, and mandates context isolation between phases.<a href="#ref25" class="fnref" data-fn="25">25</a> The pattern is the same: decompose agentic work into observable, sequential phases with explicit handoff points. Attractor and RPI differ in their edge semantics (natural-language conditions vs. artifact-based handoff) but share the property that IntentNet Explorer cares about: every phase transition is an observable event that can be represented as a graph edge.</p>
+      <p><strong>The connection to IntentNet Explorer:</strong> Attractor's DAG is a subgraph of the plan graph. Each phase node is a <code>com.plan.AttractorPhase</code> turn in cxdb. Each edge traversal is a <code>com.plan.AttractorTransition</code> turn. IntentNet Explorer can visualize the agent's execution path through the DAG — which phases completed, which edges were taken, where the agent is right now. The Attractor DAG lives inside the Work Items layer (§2.1) as a special case: work items that an agent executes autonomously.</p>
+      <p><strong>The Shift Work connection:</strong> The StrongDM Factory describes a technique called Shift Work — the deliberate handoff between interactive and non-interactive modes of development. Attractor runs when intent is complete (non-interactive mode). IntentNet Explorer is where intent becomes complete (interactive mode). The handoff point between the two modes is visible in the graph: nodes produced during conversation carry interactive provenance; nodes produced by Attractor carry autonomous provenance. The graph tracks which mode produced each node. For readers interested in the Factory's execution model, see <a href="https://factory.strongdm.ai/products/attractor">factory.strongdm.ai/products/attractor</a> and <a href="https://factory.strongdm.ai/techniques/shift-work">factory.strongdm.ai/techniques/shift-work</a>.</p>
+      <p>GasTown provides a third implementation of the DAG-of-phases pattern through its Molecules and Formulas system.<a href="#ref27" class="fnref" data-fn="27">27</a> A Molecule is a reusable workflow template — a named sequence of phases with typed inputs and outputs. A Formula is a composed pipeline of Molecules. Where Attractor's DAG is a single predetermined execution path and RPI is a fixed four-phase pipeline, GasTown's Molecules are composable and reusable: the same Molecule can appear in multiple Formulas, and new Formulas can be defined without modifying existing ones. This is the workflow templating dimension that IntentNet Explorer currently lacks — the ability to define, share, and compose execution patterns rather than hardcode them.</p>
+    </section>
+
+    <section class="section" id="s6-3">
+      <h3 class="section-heading"><span class="num">6.3</span> Provenance: The Identity Design Space</h3>
+      <p>Every node in the plan graph needs a "who." A human author, a code agent, an extraction pipeline, a reader annotating a concept — each contributes nodes and edges, and provenance without identity is incomplete. The <em>principle</em> is settled: identity must be decoupled from authentication mechanism, evidence-based rather than secret-based, and unified across human and agent actors. The <em>implementation</em> is an open design space with multiple viable candidates:</p>
+      <ul>
+        <li><strong>Verifiable Credentials (W3C VCs + DIDs)</strong> — The federation-first option. VCs are cryptographically signed, portable across organizational boundaries, and support selective disclosure. A DID (Decentralized Identifier) anchors identity without requiring a central registry. If IntentNet Explorer's plan graphs ever need to span organizations (federated subgraph subscription, cross-team sensemaking), VCs provide the identity substrate. The tradeoff: more complex to bootstrap for single-team use.</li>
+        <li><strong>StrongDM ID</strong> — Evidence-based attestation replaces shared secrets. Agents register programmatically, and identity is tied to what an agent demonstrably is (platform attestation), not what secret it knows. Agents and humans share the same token format. The Factory demonstrates a coherent stack where identity, storage, and execution are designed together. See <a href="https://factory.strongdm.ai/products/strongdm-id">factory.strongdm.ai/products/strongdm-id</a>.</li>
+        <li><strong>GasTown's <code>rig/role/name</code> model</strong> — Per-action attribution at the granularity of individual operations.<a href="#ref27" class="fnref" data-fn="27">27</a> Every action in GasTown carries a <code>rig/role/name</code> triple that identifies not just <em>who</em> but <em>in what capacity</em> the action was taken. This is finer-grained than most identity systems: the same agent acting as a Witness vs. acting as a Crew member produces differently attributed nodes.</li>
+        <li><strong>Wasteland's DoltHub handles</strong> — Portable identity across marketplace instances.<a href="#ref28" class="fnref" data-fn="28">28</a> Wasteland's identity model is designed for federation from the ground up: a DoltHub handle is an identity that travels across Wasteland instances, carrying reputation stamps with it. The "you cannot write in your own yearbook" principle ensures reputation is always externally attested.</li>
+        <li><strong>Git author</strong> — The simplest option. Every extraction is attributed to a git author identity. Adequate for single-team, single-repo use but lacks attestation, role granularity, and federation.</li>
+      </ul>
+      <p><strong>The connection to IntentNet Explorer:</strong> The <code>[EXTRACTED]</code> provenance edge gains an authenticated author — not just "extracted by pipeline" but "extracted by agent X, attested by platform Y, in role Z, at time T." Reader annotations carry identity, enabling identity-scoped sharing. Agent-generated nodes carry attestation, enabling trust-tiered visualization — a reader can filter the graph to show only nodes from trusted sources. Wasteland's multi-dimensional stamp model<a href="#ref28" class="fnref" data-fn="28">28</a> adds a reputation dimension: identity tells you <em>who</em>; stamps tell you <em>how reliable</em>. The plan graph may eventually need both.</p>
+    </section>
+
+    <section class="section" id="s6-4">
+      <h3 class="section-heading"><span class="num">6.4</span> Sync Layer: Fluid Framework</h3>
+      <p>Microsoft's Fluid Framework provides real-time multi-client sync. Fluid uses a central sequencer (Azure Fluid Relay or self-hosted) to order ops and broadcast to all clients. Clients apply ops optimistically and reconcile on sequence number arrival. <code>waitSequenceNumber()</code> gives per-operation choice between optimistic and confirmed-write semantics: human annotations (pinned questions, reader notes) apply optimistically for instant feedback, while extraction results that downstream agents depend on use explicit sync points to guarantee all clients see a consistent graph state before acting on it.</p>
+      <p>Fluid's persistence contract maps to cxdb:</p>
+      <ul>
+        <li><strong>Op storage</strong> → cxdb's append-only turn log (each Fluid op is a cxdb turn)</li>
+        <li><strong>Summary storage</strong> → periodic snapshot turns (<code>com.fluid.Summary</code> type) with blob CAS reference</li>
+      </ul>
+      <p>Fluid handles the <strong>real-time interactive layer</strong> — presence, viewport sync between collaborating readers, draft annotations before commit. cxdb handles <strong>durable permanent storage</strong>. When all clients disconnect, state is reconstructed by replaying cxdb from the last summary turn.</p>
+    </section>
+
+    <section class="section" id="s6-5">
+      <h3 class="section-heading"><span class="num">6.5</span> Rendering: Bevy (Rust ECS)</h3>
+      <p><strong>Bevy</strong> is a Rust game engine with an Entity-Component-System architecture. It is the rendering choice for the plan viewer because:</p>
+      <ul>
+        <li><strong>ECS maps directly to the plan graph</strong>: entities are nodes, components are properties, systems are graph operations. The plan graph <em>is</em> the ECS world.</li>
+        <li><strong>Same language as cxdb</strong>: both Rust, enabling a single binary that embeds the storage engine as a library crate (no IPC, no network hop for local use)</li>
+        <li><strong>Code-agent native</strong>: all scene state is Rust data — no hidden editor state, no serialized binary scenes, no GUI interactions required. Agents generate Rust components and systems directly. The absence of an editor is a feature, not a limitation: there is no opaque editor format to reverse-engineer, no click-to-configure workflow to automate, no visual-only state that an agent cannot inspect. Every entity, component, and system is code — readable, diffable, and generable by any agent with access to the Rust type definitions.</li>
+        <li><strong>ECS used outside games</strong>: confirmed pattern for non-game applications (circuit simulators, etc.)</li>
+        <li><strong>Text-based project structure</strong>: every scene element is in version-controlled Rust/TOML files — diffable, git-committable, LLM-readable</li>
+      </ul>
+      <p>ECS concepts mapped to the plan viewer:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ECS Concept</th><th>Plan Viewer Mapping</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Entity</strong></td><td>A plan graph node (concept, work item, ADR, code symbol, turn)</td></tr>
+            <tr><td><strong>Component</strong></td><td>Properties: <code>NodeLabel</code>, <code>PlanLayer</code>, <code>Position3D</code>, <code>ClusterMembership</code>, <code>ValidFrom</code></td></tr>
+            <tr><td><strong>Marker component</strong></td><td><code>Selected</code>, <code>Expanded</code>, <code>NeedsLayout</code>, <code>QuestionPinned</code>, <code>Orphaned</code></td></tr>
+            <tr><td><strong>System</strong></td><td>Layout algorithm, extraction pipeline, render pass, click handler, ingest system</td></tr>
+            <tr><td><strong>Resource</strong></td><td><code>CxdbHandle</code>, <code>ActiveLayer</code>, <code>CameraState</code>, <code>FluidSyncState</code></td></tr>
+            <tr><td><strong>Event</strong></td><td><code>TurnCommitted</code>, <code>NodeClicked</code>, <code>LayerChanged</code>, <code>ClusterExpanded</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The single-binary architecture:</p>
+      <pre data-lang="rust"><code><span class="kw">fn</span> <span class="fn">main</span>() {
+    <span class="ty">App</span>::<span class="fn">new</span>()
+        .<span class="fn">add_plugins</span>(<span class="ty">DefaultPlugins</span>)
+        .<span class="fn">add_plugins</span>(<span class="ty">CxdbPlugin</span>)       <span class="cm">// embedded turn store</span>
+        .<span class="fn">add_plugins</span>(<span class="ty">PlanGraphPlugin</span>)  <span class="cm">// entity extraction, graph queries</span>
+        .<span class="fn">add_plugins</span>(<span class="ty">VisualizerPlugin</span>) <span class="cm">// 3D scene rendering, semantic zoom</span>
+        .<span class="fn">add_plugins</span>(<span class="ty">FluidSyncPlugin</span>)  <span class="cm">// real-time multi-client sync</span>
+        .<span class="fn">run</span>();
+}</code></pre>
+    </section>
+
+    <section class="section" id="s6-6">
+      <h3 class="section-heading"><span class="num">6.6</span> Deployment Model</h3>
+      <p>This is a <strong>native desktop experience</strong> designed for consoles, handhelds, and PCs — inspired by RTS video games, not web applications. It is not a browser target. Bevy is chosen because this is a game-stack-class visualization experience, not because it is a pragmatic compromise with a game engine. The rendering fidelity, input model (keyboard + mouse + gamepad), and performance profile are those of a shipped game, not an Electron wrapper or a canvas widget.</p>
+      <p>The deployment implication: a single compiled binary per platform. No installer coordinates a database, a web server, and a frontend build. The user downloads one artifact and runs it. cxdb is embedded. Fluid sync connects peer-to-peer or via a relay for multi-reader sessions. Everything else is in-process.</p>
+    </section>
+
+    <section class="section" id="s6-7">
+      <h3 class="section-heading"><span class="num">6.7</span> View Serialization: JSON Canvas + Extended Schema</h3>
+      <p>JSON Canvas (Obsidian, MIT licensed) is the interchange format for materialized graph views. It is plain JSON, git-friendly, LLM-writable, and renderer-agnostic. The plan viewer extends the base spec with custom node/edge properties for typed edges and layer membership.</p>
+      <p>JSON Canvas is a <strong>view materialization format</strong>, not the source of truth. The unified graph (cxdb + Bevy ECS) is the source. A graph query produces a JSON Canvas file. Multiple queries produce multiple canvas files for different views, all synchronized from one underlying model.</p>
+    </section>
+
+    <section class="section" id="s6-8">
+      <h3 class="section-heading"><span class="num">6.8</span> The Extraction Pipeline</h3>
+      <p>The extraction pipeline is a sequence of operations triggered by new cxdb turns. It can be implemented as:</p>
+      <ul>
+        <li>A Bevy system in the same process</li>
+        <li>A Cloudflare Worker triggered by turn events</li>
+        <li>Any async queue consumer</li>
+      </ul>
+      <p>The pipeline is <strong>engine-agnostic</strong> — what matters is the operations, not the runtime. The operations:</p>
+      <pre data-lang="pipeline"><code>new turn arrives in cxdb
+    ↓
+chunk if needed (for long spec ingestion)
+    ↓
+LLM: extract entities + typed edges (GraphRAG-style prompts)
+    ↓
+merge into graph (resolve duplicates, set valid_from/valid_to)
+    ↓
+detect affected Leiden communities
+    ↓
+regenerate affected leaf cluster documents
+    ↓
+bubble updated summaries up hierarchy
+    ↓
+write entity nodes + community summary nodes as new turns to cxdb
+    ↓
+Bevy ECS picks up new turns → spawns/updates entities → rerenders</code></pre>
+      <p>The pipeline's engine-agnostic design reflects the Attractor philosophy: define the operations as a pattern document, then bring your own agentic loop to execute them. The pipeline spec is an NLSpec — any agent that can read the operation sequence and call the right APIs can run it.</p>
+    </section>
+
+  </div>
+</article>
+
+<!-- ═══════════════════════════════════════════
+     PART 7: REFERENCE SYSTEMS AND PRIOR ART
+     ═══════════════════════════════════════════ -->
+<article class="part" id="part7">
+  <div class="part-header" onclick="togglePart(this)">
+    <span class="part-number">PART 7</span>
+    <span class="part-title">Reference Systems and Prior Art</span>
+    <span class="part-toggle">▾</span>
+  </div>
+  <div class="part-body">
+
+    <section class="section" id="s7-1">
+      <h3 class="section-heading"><span class="num">7.1</span> Systems Worth Studying</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>System</th><th>What It Contributes</th></tr></thead>
+          <tbody>
+            <tr><td><strong>C4 Model</strong></td><td>Four zoom levels for software architecture (Context, Container, Component, Code). The zoomability pattern.<a href="#ref11" class="fnref" data-fn="11">11</a><a href="#ref12" class="fnref" data-fn="12">12</a></td></tr>
+            <tr><td><strong>arc42</strong></td><td>12-section architecture documentation template. Formal vocabulary for constraints, quality attributes, risks.<a href="#ref13" class="fnref" data-fn="13">13</a><a href="#ref14" class="fnref" data-fn="14">14</a></td></tr>
+            <tr><td><strong>GitHub SpecKit</strong></td><td>The OG spec-driven development framework. Constitution model (9 immutable articles constraining all downstream decisions), 6-phase workflow (Constitution → Specify → Plan → Tasks → Implement → Verify), bidirectional feedback loop (production metrics → spec updates → code regeneration), template-driven quality (preventing premature implementation, forcing uncertainty markers), 25+ agent integrations, MAQA multi-agent QA with parallel worktrees. The "inversion": code serves specs, not the other way around. See <a href="https://github.com/github/spec-kit">github/spec-kit</a>.<a href="#ref15" class="fnref" data-fn="15">15</a><a href="#ref16" class="fnref" data-fn="16">16</a></td></tr>
+            <tr><td><strong>HVE</strong></td><td>The Hypervelocity Engineering philosophy and framework (Mike Lanzetta). Intent engineering, plan as agent constitution, "separable flows of effort" as architectural seams, shift work between interactive and non-interactive modes. The conceptual foundation that HVE Core implements. See LinkedIn articles.<a href="#ref17" class="fnref" data-fn="17">17</a><a href="#ref18" class="fnref" data-fn="18">18</a></td></tr>
+            <tr><td><strong>HVE Core (Microsoft)</strong></td><td>Microsoft's open-source implementation of HVE as <code>microsoft/hve-core</code>. 9-stage AI-assisted project lifecycle crossed with a 9-role matrix. RPI (Research → Plan → Implement → Review) workflow with context isolation between phases. Type transformation pipeline: <code>Uncertainty → Knowledge → Strategy → Working Code → Validated Code</code>. Key insight: "AI can't tell the difference between investigating and implementing." Collections for project organization and <code>.copilot-tracking/</code> directory for state persistence.<a href="#ref25" class="fnref" data-fn="25">25</a></td></tr>
+            <tr><td><strong>Beads (Yegge)</strong></td><td>Dependency-aware task graph with nested <code>epic.task.subtask</code> structure and 4 typed link types. Dolt-backed versioned SQL store with cell-level merge semantics. Atomic claim operations (contributor vs. maintainer roles). Semantic memory decay for compaction (closed tasks progressively summarized). <code>bd ready</code> surfaces unblocked tasks for agent claim. CLI + JSON output optimized for agent legibility rather than human spatial navigation.<a href="#ref26" class="fnref" data-fn="26">26</a></td></tr>
+            <tr><td><strong>GasTown (Yegge)</strong></td><td>Full multi-agent coordination taxonomy: persistent Crew, ephemeral Polecats, Witness/Deacon supervision, Mayor governance. Convoy-bundled beads across rigs. Propulsion Principle (agents make local decisions, supervision handles escalation). <code>rig/role/name</code> per-action attribution. Molecules/Formulas for composable workflow templates. Severity-based escalation routing. Git-backed hooks + <code>.beads/</code> state. Highway Operations Protocol for planned federation.<a href="#ref27" class="fnref" data-fn="27">27</a></td></tr>
+            <tr><td><strong>Wasteland (Yegge)</strong></td><td>Marketplace dynamics for agent work. Multi-dimensional stamp-based reputation ("you cannot write in your own yearbook"). Portable identity via DoltHub handles across instances. Wanted board with fractal decomposition (Post → Claim → Done → Stamp lifecycle). MVR (Minimum Viable Reputation) protocol for cross-instance trust. Dolt + DoltHub as federated data substrate. No central coordination — pure marketplace economics.<a href="#ref28" class="fnref" data-fn="28">28</a></td></tr>
+            <tr><td><strong>Microsoft GraphRAG</strong></td><td>Community detection + pre-generated summaries. The indexing pipeline for long specs.<a href="#ref2" class="fnref" data-fn="2">2</a><a href="#ref6" class="fnref" data-fn="6">6</a></td></tr>
+            <tr><td><strong>Graphiti (getzep)</strong></td><td>Temporal knowledge graph with bitemporal edges. The incremental memory layer.<a href="#ref3" class="fnref" data-fn="3">3</a><a href="#ref4" class="fnref" data-fn="4">4</a></td></tr>
+            <tr><td><strong>Stanford STORM / Co-STORM</strong></td><td>Document as emergent output of a structured conversation. The authoring model.<a href="#ref1" class="fnref" data-fn="1">1</a></td></tr>
+            <tr><td><strong>cxdb (StrongDM)</strong></td><td>Append-only turn DAG with extensible type registry. The unified graph store.<a href="#ref9" class="fnref" data-fn="9">9</a><a href="#ref10" class="fnref" data-fn="10">10</a></td></tr>
+            <tr><td><strong>StrongDM Software Factory</strong></td><td>"Seed → Validation Harness → Feedback Loop. Tokens are the fuel." The agentic loop that IntentNet Explorer provides sensemaking for. The Factory builds; IntentNet Explorer makes the build legible.</td></tr>
+            <tr><td><strong>Attractor (StrongDM)</strong></td><td>DAG-of-phases execution engine — deterministic, observable at every node transition, resumable, composable. 20+ open-source implementations. Defines <em>what</em> the agentic loop does; the agent decides <em>how</em>. See <a href="https://factory.strongdm.ai/products/attractor">factory.strongdm.ai/products/attractor</a>.</td></tr>
+            <tr><td><strong>StrongDM ID</strong></td><td>One candidate in the identity design space (§6.3). Evidence-based attestation replaces shared secrets. Unified trust model: agents and humans share the same token format. See <a href="https://factory.strongdm.ai/products/strongdm-id">factory.strongdm.ai/products/strongdm-id</a>.</td></tr>
+            <tr><td><strong>Digital Twin Universe (StrongDM)</strong></td><td>Behavioral clones enabling scenario validation at scale. DTU enables the Factory's validation harness to run scenarios against digital twins rather than production systems — relevant to how IntentNet Explorer could visualize scenario coverage as a traceability layer.</td></tr>
+            <tr><td><strong>Fluid Framework (Microsoft)</strong></td><td>Real-time multi-client sync via central sequencer + optimistic local apply.</td></tr>
+            <tr><td><strong>Visual Studio Code Map</strong></td><td>Discrete expand/collapse semantic zoom, show-related-on-demand, validate-against-intended-architecture. Interaction model reference.</td></tr>
+            <tr><td><strong>Arena3Dweb</strong></td><td>Browser-based 3D multilayer network visualization. Parallel planes per layer, inter-layer connectors.<a href="#ref19" class="fnref" data-fn="19">19</a></td></tr>
+            <tr><td><strong>Zachman Framework</strong></td><td>6×6 matrix of stakeholder viewpoints × interrogatives. The same plan rendered differently for different audiences.<a href="#ref20" class="fnref" data-fn="20">20</a><a href="#ref21" class="fnref" data-fn="21">21</a></td></tr>
+            <tr><td><strong>ADRs (Architecture Decision Records)</strong></td><td>Canonical format for capturing why decisions were made. One ADR triggers cascading downstream ADRs.<a href="#ref22" class="fnref" data-fn="22">22</a><a href="#ref23" class="fnref" data-fn="23">23</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" id="s7-2">
+      <h3 class="section-heading"><span class="num">7.2</span> Key Research Findings</h3>
+      <div class="key-finding">Concept maps produce better functional system understanding than verbal explanation — the act of <em>constructing</em> a map externalizes ambiguities<a href="#ref7" class="fnref" data-fn="7">7</a><a href="#ref8" class="fnref" data-fn="8">8</a></div>
+      <div class="key-finding">GraphRAG outperforms naive RAG for global sensemaking queries ("what are the main themes?")<a href="#ref2" class="fnref" data-fn="2">2</a></div>
+      <div class="key-finding">3D graph navigation increases cognitive load compared to 2D for abstract data due to occlusion and depth perception failure — 2.5D (interact in 2D, orient in 3D) is the research-validated compromise<a href="#ref19" class="fnref" data-fn="19">19</a></div>
+      <div class="key-finding">Traceability link recovery (TLR) between documentation and code achieves F1=0.98 for model-to-code linking and F1=0.82 for doc-to-code — the plan graph as intermediate model improves both<a href="#ref24" class="fnref" data-fn="24">24</a></div>
+    </section>
+
+  </div>
+</article>
+
+<!-- ═══════════════════════════════════════════
+     PART 8: OPEN QUESTIONS
+     ═══════════════════════════════════════════ -->
+<article class="part" id="part8">
+  <div class="part-header" onclick="togglePart(this)">
+    <span class="part-number" style="background: var(--accent-rose-glow); color: var(--accent-rose);">PART 8</span>
+    <span class="part-title">Open Questions and Design Tensions</span>
+    <span class="part-toggle">▾</span>
+  </div>
+  <div class="part-body">
+
+    <section class="section" id="s8">
+      <p style="margin-bottom: 24px; color: var(--text-secondary);">These are the unresolved questions from the design conversation. An agent brainstorming partner should engage with these directly:</p>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 01</div>
+        <div class="question-title">Authoring vs. reading affordances</div>
+        <div class="question-body">The system is designed primarily for plan <em>readers</em> (who don't control the source). How do reader annotations coexist with author updates without conflict? Reader annotations are a temporal overlay on the author's graph — same node IDs, different provenance — but what happens when an author deletes a node a reader has annotated?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 02</div>
+        <div class="question-title">Gap detection vs. question fatigue</div>
+        <div class="question-body">The system asks questions to fill structural gaps (missing edges, orphaned concepts). At what density does this become noise? What is the right signal threshold for surfacing a gap vs. suppressing it?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 03</div>
+        <div class="question-title">Typed edge schema evolution</div>
+        <div class="question-body">The extraction prompts define an edge type ontology. As understanding of the domain grows, the ontology evolves. How do edges typed under the old schema get retroactively re-evaluated? Do you re-extract the full corpus or handle schema migration incrementally?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 04</div>
+        <div class="question-title">Layout stability during graph growth</div>
+        <div class="question-body">When a new cluster document is pre-generated and new nodes appear, how do you maintain spatial memory for the reader? The expand-in-place pattern from Visual Studio Code Map is the reference, but implementing it with a force-directed layout engine is non-trivial.</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 05</div>
+        <div class="question-title">Temporal dimension</div>
+        <div class="question-body">All the frameworks above are largely static. A plan evolves. A plan viewer that shows how the plan changed over time and what triggered each change is essentially unsolved. cxdb's bitemporal model gives you the data; the visualization of temporal evolution is unexplored.</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 06</div>
+        <div class="question-title">Agent-legibility vs. human-legibility</div>
+        <div class="question-body">At HVE-scale velocity, plans must be legible to AI agents. The same graph model that serves a human browser must be queryable by an agent. This constrains the data model (no purely spatial/visual properties that have no semantic counterpart).</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 07</div>
+        <div class="question-title">Seams as a visualization primitive</div>
+        <div class="question-body">HVE uses "separable flows of effort" as a core architectural concept. How do you visually represent seams — places where independent work can be parallelized or delegated — in the graph? No existing visualization type handles this well.</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 08</div>
+        <div class="question-title">cxdb as library crate exposure</div>
+        <div class="question-body">The design requires cxdb embedded as a Rust library crate (see §6.1). If the upstream project only ships a binary, a fork or upstream contribution is needed to expose the storage engine as a linkable crate. This is a known cost, not a blocker — the architectural decision to embed is settled.</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 09</div>
+        <div class="question-title">The spec that emerges</div>
+        <div class="question-body">If the plan is emergent documentation of a conversation (root community document = executive summary, leaf community documents = detailed sections), what is the canonical "export" format? PDF? markdown? JSON Canvas? All three?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 10</div>
+        <div class="question-title">Multi-reader session merging</div>
+        <div class="question-body">If two readers build independent sensemaking sessions (different questions, different annotations), can those sessions be merged? What is the conflict resolution strategy when two readers have contradictory annotations on the same node?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 11</div>
+        <div class="question-title">The coordination gap</div>
+        <div class="question-body">IntentNet Explorer has Fluid Framework for sync but no concept of agent roles, supervision, or lifecycle. GasTown has a complete role taxonomy (Mayor → Deacon → Witness → Crew → Polecats); HVE Core has a 9-role × 9-stage matrix; SpecKit's MAQA runs parallel agents in isolated worktrees. What coordination model should IntentNet Explorer adopt, and does it need its own or can it visualize coordination happening in external systems?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 12</div>
+        <div class="question-title">Work decomposition semantics</div>
+        <div class="question-body">SpecKit's Constitution → Spec → Plan → Tasks is a 4-layer hierarchy with Phase -1 gates. Beads has nested epic.task.subtask with 4 typed link types. IntentNet Explorer's Work Items layer has only <code>[DEPENDS_ON]</code> edges — no hierarchy, no batching, no claim semantics. What decomposition structure does the plan graph need?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 13</div>
+        <div class="question-title">Reputation and trust as graph properties</div>
+        <div class="question-body">Wasteland's multi-dimensional stamps ("you cannot write in your own yearbook"). SpecKit's constitutional compliance gates (specs must pass Phase -1 checks before implementation). IntentNet Explorer mentions "trust-tiered visualization" in one sentence. What does a trust model look like when applied to graph nodes — can a node's trustworthiness be computed from its provenance chain?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 14</div>
+        <div class="question-title">Federation model</div>
+        <div class="question-body">Wasteland's MVR (Minimum Viable Reputation) protocol. GasTown's Highway Operations Protocol. IntentNet Explorer is implicitly single-instance. What does it mean for plan graphs to federate — can a team subscribe to a subgraph from another team's plan, with identity and trust traveling across the boundary?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 15</div>
+        <div class="question-title">Graph-level compaction</div>
+        <div class="question-body">Beads' semantic memory decay progressively summarizes closed tasks. The Leiden hierarchy provides spatial compression. But the graph itself grows unbounded. What is the compaction strategy — temporal decay, archival tiers, or explicit pruning?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 16</div>
+        <div class="question-title">Semantic conflict resolution</div>
+        <div class="question-body">The append-only model avoids write conflicts but not semantic conflicts: two extractions can produce contradictory claims about the same concept. Wasteland's stamp-based validation model suggests extraction results need external validation. What is the resolution model — voting, authority-based, or human arbitration?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 17</div>
+        <div class="question-title">Workflow templating</div>
+        <div class="question-body">GasTown's Molecules/Formulas enable composable, reusable workflow definitions. SpecKit's templates and presets standardize quality patterns. IntentNet Explorer's extraction pipeline is hardcoded. Should the plan graph support user-defined extraction and processing workflows?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 18</div>
+        <div class="question-title">The bidirectional feedback loop</div>
+        <div class="question-body">SpecKit explicitly models production metrics → spec updates → code regeneration with concrete commands (<code>/speckit.verify</code>). IntentNet Explorer's feedback loop (§1.3) is conceptual. How does the plan graph close the loop from deployed code back to intent?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 19</div>
+        <div class="question-title">Attractor vs. GasTown execution modes</div>
+        <div class="question-body">These represent opposite ends of the intent-completeness spectrum. The plan graph should capture which philosophy produced each node. How does the graph represent the transition from exploratory (GasTown-mode) to deterministic (Attractor-mode) execution? Is there an "intent completeness" signal?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 20</div>
+        <div class="question-title">SpecKit's constitutional model as graph constraints</div>
+        <div class="question-body">SpecKit's 9 immutable articles constrain all downstream decisions. IntentNet Explorer has an Axioms/Principles layer (§2.1) but no enforcement mechanism. Should principles in the graph be <em>enforceable constraints</em> (like SpecKit's Phase -1 gates) rather than passive annotations? What does "constitutional compliance checking" look like for a plan graph?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 21</div>
+        <div class="question-title">Identity implementation: VCs vs. provider-specific</div>
+        <div class="question-body">What does the identity stack look like when federation is first-class? Can IntentNet Explorer define an identity <em>protocol</em> rather than choosing a single provider?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 22</div>
+        <div class="question-title">The exploration-to-production spectrum</div>
+        <div class="question-body">How does the plan graph represent the transition from GasTown-mode to Attractor-mode? Is there an "intent completeness" signal?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 23</div>
+        <div class="question-title">Wasteland as an economic layer</div>
+        <div class="question-body">Does the plan graph need an economic dimension — cost, payment, validation pricing?</div>
+      </div>
+
+      <div class="question-card">
+        <div class="question-number">QUESTION 24</div>
+        <div class="question-title">SpecKit's constitutional model as a graph constraint system</div>
+        <div class="question-body">SpecKit's 9 immutable articles constrain all downstream decisions. IntentNet Explorer has an Axioms/Principles layer (§2.1) but no enforcement mechanism. Should principles in the graph be <em>enforceable constraints</em> (like SpecKit's Phase -1 gates) rather than passive annotations? What does "constitutional compliance checking" look like for a plan graph?</div>
+      </div>
+
+    </section>
+  </div>
+</article>
+
+<!-- ═══════════════════════════════════════════
+     PART 9: THE SYSTEM IN ONE PICTURE
+     ═══════════════════════════════════════════ -->
+<article class="part" id="part9">
+  <div class="part-header" onclick="togglePart(this)">
+    <span class="part-number" style="background: var(--accent-cyan-glow); color: var(--accent-cyan);">PART 9</span>
+    <span class="part-title">The System in One Picture</span>
+    <span class="part-toggle">▾</span>
+  </div>
+  <div class="part-body">
+
+    <section class="section" id="s9">
+      <div class="system-flow">
+        <div class="flow-step">
+          <div class="flow-step-title">Conversation</div>
+          <div class="flow-step-desc">Any length, any starting point</div>
+        </div>
+        <div class="flow-step">
+          <div class="flow-step-title">cxdb Turn DAG</div>
+          <div class="flow-step-desc">Append-only, typed nodes, content-addressed blobs</div>
+        </div>
+        <div class="flow-step">
+          <div class="flow-step-title">Extraction Pipeline</div>
+          <div class="flow-step-desc">GraphRAG for bulk, Graphiti for incremental<br>→ entity nodes, typed edges, community clusters<br>→ pre-generated cluster documents</div>
+        </div>
+        <div class="flow-step">
+          <div class="flow-step-title">Unified Plan Graph (cxdb + Bevy ECS)</div>
+          <div class="flow-step-desc">Five layers: Axioms | Concepts | Work Items | Decisions | Risks<br>Plus: Code Symbol layer (from AST, at commit time)</div>
+        </div>
+        <div class="flow-step">
+          <div class="flow-step-title">Bevy Renderer</div>
+          <div class="flow-step-desc">Semantic zoom within layers, Dive/Surface between layers<br>2.5D multilayer stack<br>Node page view with pre-generated documents + inline links</div>
+        </div>
+        <div class="flow-step">
+          <div class="flow-step-title">Reader Interaction</div>
+          <div class="flow-step-desc">Question capture → new turns → graph updates → document regeneration<br>Reader-authored concept maps as sensemaking sessions<br>Fluid sync for multi-reader real-time presence</div>
+        </div>
+        <div class="flow-step">
+          <div class="flow-step-title">Code Review Loop (CI check)</div>
+          <div class="flow-step-desc">Symbol graph delta at commit → unconnected symbols = PR blocker<br>Intent drift detection via embedding similarity</div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</article>
+
+<!-- ═══════════════════════════════════════════
+     PART 10: SUBSYSTEM DECOMPOSITION AND CROSS-SYSTEM ANALYSIS
+     ═══════════════════════════════════════════ -->
+<article class="part" id="part10">
+  <div class="part-header" onclick="togglePart(this)">
+    <span class="part-number" style="background: var(--accent-blue-glow); color: var(--accent-blue);">PART 10</span>
+    <span class="part-title">Subsystem Decomposition and Cross-System Analysis</span>
+    <span class="part-toggle">▾</span>
+  </div>
+  <div class="part-body">
+
+    <section class="section" id="s10-1">
+      <h3 class="section-heading"><span class="num">10.1</span> Named Subsystems</h3>
+      <p>Eight systems compared across nine subsystem dimensions. Each system is a separate entity from a different organization or author — they are never combined.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Subsystem</th><th>IntentNet Explorer</th><th>SpecKit</th><th>StrongDM Factory</th><th>HVE</th><th>HVE Core</th><th>Beads</th><th>GasTown</th><th>Wasteland</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Graph Store</strong></td><td>cxdb (append-only turn DAG)</td><td>Git-based markdown artifacts (spec.md, plan.md, tasks.md)</td><td>cxdb</td><td>Not specified</td><td><code>.copilot-tracking/</code> directory</td><td>Dolt (versioned SQL, cell-level merge)</td><td>Git-backed hooks + <code>.beads/</code></td><td>Dolt + DoltHub</td></tr>
+            <tr><td><strong>Intent Model</strong></td><td>5-layer semantic graph (Axioms→Concepts→Work Items→Decisions→Risks)</td><td>Constitution → Spec → Plan → Tasks (4-layer hierarchy)</td><td>Seed → Harness → Feedback Loop</td><td>Plan as agent constitution; separable flows of effort</td><td>9-stage lifecycle crossed with role matrix</td><td>Dependency-aware task graph (epic.task.subtask)</td><td>Convoy-bundled beads across rigs</td><td>Wanted board with fractal decomposition</td></tr>
+            <tr><td><strong>Identity</strong></td><td>Open question — principles settled, implementation not (VCs, DIDs, StrongDM ID all candidates)</td><td>Not explicit (git author)</td><td>StrongDM ID (attestation-based)</td><td>Not specified</td><td>Not specified</td><td>Git author + hash-based IDs</td><td><code>rig/role/name</code> per-action attribution</td><td>DoltHub handles, portable across instances</td></tr>
+            <tr><td><strong>Trust/Reputation</strong></td><td>Brief mention of "trust-tiered visualization"</td><td>Constitutional compliance gates (Phase -1 checks)</td><td>Not explicit</td><td>Not explicit</td><td>Not explicit</td><td>Not explicit</td><td>Witness supervision; escalation severity routing</td><td>Multi-dimensional stamps ("you cannot write in your own yearbook")</td></tr>
+            <tr><td><strong>Execution Model</strong></td><td>Visualizes others' execution; no execution engine of its own</td><td>6-phase workflow: Constitution→Specify→Plan→Tasks→Implement→Verify</td><td>Attractor DAG (deterministic, single-agent, phase-based)</td><td>Intent engineering; separable flows enable delegation</td><td>RPI pipeline (Research→Plan→Implement→Review); context isolation between phases</td><td><code>bd ready</code> surfaces unblocked tasks; agents claim and execute</td><td>Propulsion Principle; Mayor→Deacon→Witness→Crew/Polecats hierarchy</td><td>Post→Claim→Done→Stamp lifecycle</td></tr>
+            <tr><td><strong>Agent Coordination</strong></td><td>Fluid Framework (sync only, no coordination model)</td><td>25+ agent integrations; MAQA multi-agent QA with parallel worktrees</td><td>Single-agent per Attractor DAG</td><td>Not specified (delegated to "flows of effort")</td><td>Role-based (9 roles × 9 stages matrix)</td><td>Atomic claim operations; contributor vs. maintainer roles</td><td>Full taxonomy: persistent Crew, ephemeral Polecats, Witness/Deacon supervision</td><td>No central coordination — marketplace dynamics</td></tr>
+            <tr><td><strong>Compaction</strong></td><td>Leiden hierarchy + pyramid summaries</td><td>Not explicit (git history is the archive)</td><td>Not explicit</td><td>Not explicit</td><td>Not explicit</td><td>Semantic memory decay (summarize closed tasks)</td><td>Not explicit</td><td>Not explicit</td></tr>
+            <tr><td><strong>Federation</strong></td><td>Not addressed</td><td>Not addressed</td><td>Not explicit</td><td>Not specified</td><td>Not addressed</td><td>Not addressed (single-repo)</td><td>Highway Operations Protocol (planned)</td><td>Core design: portable identity + MVR protocol across instances</td></tr>
+            <tr><td><strong>Sensemaking Surface</strong></td><td><strong>Primary focus</strong> — Bevy renderer, semantic zoom, 2.5D stack, node page view</td><td>Markdown artifacts; VS Code extension for visual orchestration</td><td>Not addressed (agents consume directly)</td><td>Not addressed</td><td>VS Code Copilot Chat integration</td><td>CLI + JSON output (agent-legible, not human-spatial)</td><td>CLI + <code>gt</code> commands</td><td>CLI + DoltHub web UI</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" id="s10-2">
+      <h3 class="section-heading"><span class="num">10.2</span> Radar Comparison Chart</h3>
+      <p>Each system scored on 8 dimensions (0–5 scale). No system covers all dimensions.</p>
+      <p><strong>Dimensions</strong>: Intent Formalization, Execution Observability, Multi-Agent Coordination, Identity & Attribution, Trust & Reputation, Federation, Human Sensemaking, Context Management.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>System</th><th>Intent</th><th>Observability</th><th>Coordination</th><th>Identity</th><th>Trust</th><th>Federation</th><th>Sensemaking</th><th>Context</th></tr></thead>
+          <tbody>
+            <tr><td><strong>IntentNet Explorer</strong></td><td>5</td><td>3</td><td>1</td><td>2</td><td>1</td><td>0</td><td>5</td><td>4</td></tr>
+            <tr><td><strong>SpecKit</strong></td><td>5</td><td>2</td><td>2</td><td>1</td><td>3</td><td>0</td><td>2</td><td>1</td></tr>
+            <tr><td><strong>StrongDM Factory</strong></td><td>3</td><td>4</td><td>1</td><td>4</td><td>1</td><td>0</td><td>0</td><td>2</td></tr>
+            <tr><td><strong>HVE</strong></td><td>4</td><td>2</td><td>2</td><td>1</td><td>1</td><td>0</td><td>1</td><td>1</td></tr>
+            <tr><td><strong>HVE Core</strong></td><td>4</td><td>3</td><td>3</td><td>1</td><td>2</td><td>0</td><td>2</td><td>1</td></tr>
+            <tr><td><strong>Beads</strong></td><td>3</td><td>2</td><td>3</td><td>2</td><td>1</td><td>0</td><td>1</td><td>4</td></tr>
+            <tr><td><strong>GasTown</strong></td><td>2</td><td>4</td><td>5</td><td>5</td><td>3</td><td>2</td><td>1</td><td>2</td></tr>
+            <tr><td><strong>Wasteland</strong></td><td>2</td><td>1</td><td>1</td><td>4</td><td>5</td><td>5</td><td>1</td><td>1</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>What the chart reveals</strong>: IntentNet Explorer's unique strength is sensemaking + intent formalization. Its glaring gaps: coordination, identity, trust, federation. GasTown's unique strength: coordination + identity. Wasteland's: federation + trust. SpecKit's: intent formalization + trust (via constitutional gates). The composite system — if these could be layered — would cover all eight dimensions.</p>
+
+      <!-- Radar SVG Chart -->
+      <div style="margin: 32px auto; max-width: 700px;">
+        <svg viewBox="-10 -10 520 520" xmlns="http://www.w3.org/2000/svg" style="width: 100%; height: auto;">
+          <defs>
+            <style>
+              .radar-axis { stroke: #243154; stroke-width: 1; }
+              .radar-ring { stroke: #1a2744; stroke-width: 1; fill: none; }
+              .radar-label { font-family: 'Cascadia Code', monospace; font-size: 11px; fill: #a0adc4; }
+              .radar-legend { font-family: 'Segoe UI Variable', sans-serif; font-size: 12px; }
+            </style>
+          </defs>
+          <!-- Center point: 250, 250. Radius: 200 -->
+          <!-- Grid rings at r=40,80,120,160,200 (scale 1-5) -->
+          <polygon class="radar-ring" points="250,210 278,228 278,272 250,290 222,272 222,228" transform="scale(1) translate(0,0)"/>
+          <circle class="radar-ring" cx="250" cy="250" r="40"/>
+          <circle class="radar-ring" cx="250" cy="250" r="80"/>
+          <circle class="radar-ring" cx="250" cy="250" r="120"/>
+          <circle class="radar-ring" cx="250" cy="250" r="160"/>
+          <circle class="radar-ring" cx="250" cy="250" r="200"/>
+          <!-- 8 axes (45deg apart) -->
+          <line class="radar-axis" x1="250" y1="250" x2="250" y2="50"/><!-- Intent (N) -->
+          <line class="radar-axis" x1="250" y1="250" x2="391" y2="109"/><!-- Observability (NE) -->
+          <line class="radar-axis" x1="250" y1="250" x2="450" y2="250"/><!-- Coordination (E) -->
+          <line class="radar-axis" x1="250" y1="250" x2="391" y2="391"/><!-- Identity (SE) -->
+          <line class="radar-axis" x1="250" y1="250" x2="250" y2="450"/><!-- Trust (S) -->
+          <line class="radar-axis" x1="250" y1="250" x2="109" y2="391"/><!-- Federation (SW) -->
+          <line class="radar-axis" x1="250" y1="250" x2="50" y2="250"/><!-- Sensemaking (W) -->
+          <line class="radar-axis" x1="250" y1="250" x2="109" y2="109"/><!-- Context (NW) -->
+          <!-- Axis labels -->
+          <text class="radar-label" x="250" y="38" text-anchor="middle">Intent</text>
+          <text class="radar-label" x="400" y="100" text-anchor="start">Observability</text>
+          <text class="radar-label" x="458" y="254" text-anchor="start">Coordination</text>
+          <text class="radar-label" x="400" y="405" text-anchor="start">Identity</text>
+          <text class="radar-label" x="250" y="470" text-anchor="middle">Trust</text>
+          <text class="radar-label" x="96" y="405" text-anchor="end">Federation</text>
+          <text class="radar-label" x="40" y="254" text-anchor="end">Sensemaking</text>
+          <text class="radar-label" x="96" y="100" text-anchor="end">Context</text>
+          <!-- IntentNet Explorer: 5,3,1,2,1,0,5,4 (gold) -->
+          <polygon fill="rgba(201,149,60,0.15)" stroke="#c9953c" stroke-width="2"
+            points="250,50 334,165 290,250 306,362 250,290 250,250 50,250 137,137"/>
+          <!-- GasTown: 2,4,5,5,3,2,1,2 (cyan) -->
+          <polygon fill="rgba(61,184,169,0.1)" stroke="#3db8a9" stroke-width="2"
+            points="250,170 363,137 450,250 391,391 250,370 165,335 210,250 165,221"/>
+          <!-- Wasteland: 2,1,1,4,5,5,1,1 (rose) -->
+          <polygon fill="rgba(179,84,103,0.1)" stroke="#b35467" stroke-width="2"
+            points="250,170 278,222 290,250 362,362 250,450 109,391 210,250 222,222"/>
+          <!-- SpecKit: 5,2,2,1,3,0,2,1 (blue) -->
+          <polygon fill="rgba(74,124,201,0.1)" stroke="#4a7cc9" stroke-width="2"
+            points="250,50 306,193 330,250 278,278 250,370 250,250 170,250 222,222"/>
+          <!-- Legend -->
+          <rect x="20" y="475" width="12" height="12" fill="#c9953c" rx="2"/>
+          <text class="radar-legend" x="36" y="486" fill="#c9953c">IntentNet Explorer</text>
+          <rect x="170" y="475" width="12" height="12" fill="#3db8a9" rx="2"/>
+          <text class="radar-legend" x="186" y="486" fill="#3db8a9">GasTown</text>
+          <rect x="265" y="475" width="12" height="12" fill="#b35467" rx="2"/>
+          <text class="radar-legend" x="281" y="486" fill="#b35467">Wasteland</text>
+          <rect x="360" y="475" width="12" height="12" fill="#4a7cc9" rx="2"/>
+          <text class="radar-legend" x="376" y="486" fill="#4a7cc9">SpecKit</text>
+        </svg>
+      </div>
+    </section>
+
+    <section class="section" id="s10-3">
+      <h3 class="section-heading"><span class="num">10.3</span> Design Critique: What IntentNet Explorer Doesn't Have (Yet)</h3>
+      <p>Nine specific critiques drawn from cross-system analysis:</p>
+      <ol>
+        <li><strong>No multi-agent coordination model.</strong> GasTown has a complete role taxonomy; HVE Core has a 9-role × 9-stage matrix; SpecKit's MAQA extension runs parallel agents in isolated worktrees. IntentNet Explorer has Fluid Framework sync but no concept of agent roles, supervision, or lifecycle.</li>
+        <li><strong>No work decomposition semantics.</strong> SpecKit's Constitution → Spec → Plan → Tasks is a 4-layer hierarchy with Phase -1 gates. Beads has nested epic.task.subtask with 4 typed link types. IntentNet Explorer's Work Items layer has only <code>[DEPENDS_ON]</code> edges — no hierarchy, no batching, no claim semantics.</li>
+        <li><strong>No reputation or trust model.</strong> Wasteland's multi-dimensional stamps. SpecKit's constitutional compliance gates (specs must pass Phase -1 checks before implementation). IntentNet Explorer mentions "trust-tiered visualization" in one sentence.</li>
+        <li><strong>The identity layer is framed too narrowly.</strong> §6.3 has been reframed as an open design space: Verifiable Credentials (W3C, federable), DIDs, GasTown's <code>rig/role/name</code>, Wasteland's DoltHub handles, StrongDM ID. The <em>principle</em> (decouple AuthN, evidence-based) is settled; the <em>implementation</em> is wide open.</li>
+        <li><strong>No federation model.</strong> Wasteland's MVR. GasTown's Highway Operations Protocol. IntentNet Explorer is implicitly single-instance.</li>
+        <li><strong>No graph-level compaction.</strong> Beads' semantic memory decay. The graph itself grows unbounded.</li>
+        <li><strong>No conflict model beyond append-only.</strong> Semantic conflicts (contradictory extractions) need resolution — Wasteland's stamp-based validation model suggests extraction results need external validation.</li>
+        <li><strong>No workflow templating.</strong> GasTown's Molecules/Formulas. SpecKit's templates and presets. IntentNet Explorer's extraction pipeline is hardcoded.</li>
+        <li><strong>SpecKit's bidirectional feedback loop is more developed.</strong> SpecKit explicitly models production metrics → spec updates → code regeneration. IntentNet Explorer's feedback loop (§1.3) is conceptual; SpecKit has concrete commands (<code>/speckit.verify</code>) that close the loop.</li>
+      </ol>
+    </section>
+
+    <section class="section" id="s10-4">
+      <h3 class="section-heading"><span class="num">10.4</span> Two Philosophies of Agent Execution: Attractor vs. GasTown</h3>
+
+      <div class="axiom" style="border-color: var(--accent-gold-dim);">
+        <p><strong>Attractor: Deterministic Production from Complete Intent</strong></p>
+        <ul>
+          <li>Assumes intent is <em>complete</em> before execution begins</li>
+          <li>Single-agent, predetermined phase sequence; DAG is a specification</li>
+          <li>Optimized for: repeatable, auditable, consistent production runs</li>
+          <li>Failure mode: intent was incomplete → garbage in, garbage out</li>
+          <li>Analogy: a manufacturing assembly line</li>
+        </ul>
+      </div>
+
+      <div class="axiom" style="border-color: var(--accent-cyan-dim); background: var(--accent-cyan-glow);">
+        <p><strong>GasTown: Orchestrated Exploration of Incomplete Intent</strong></p>
+        <ul>
+          <li>Assumes intent is <em>incomplete</em> and will be discovered during execution</li>
+          <li>Multi-agent with roles; agents make local decisions (Propulsion Principle)</li>
+          <li>Optimized for: exploratory work, parallel discovery, handling surprises</li>
+          <li>Failure mode: agents diverge or conflict → needs supervision (Witness/Deacon)</li>
+          <li>Analogy: a construction crew with a foreman</li>
+        </ul>
+      </div>
+
+      <div class="axiom" style="border-color: var(--accent-blue); border-color: #3a5a9a; background: var(--accent-blue-glow);">
+        <p><strong>SpecKit: Spec-First with Constitutional Governance</strong></p>
+        <ul>
+          <li>Assumes intent can be <em>formally specified</em> before implementation</li>
+          <li>Constitution constrains all downstream decisions; specs are executable</li>
+          <li>The "inversion": code serves specs, not the other way around</li>
+          <li>Optimized for: high-quality, auditable, regenerable implementations</li>
+          <li>Failure mode: spec was wrong or incomplete → regenerate from updated spec</li>
+          <li>Analogy: a legal system (constitution → laws → enforcement)</li>
+        </ul>
+      </div>
+
+      <div class="axiom" style="border-color: #6b4d8a; background: rgba(184,152,212,0.08);">
+        <p><strong>HVE / HVE Core: Lifecycle-Structured Phase Execution</strong></p>
+        <ul>
+          <li>Assumes work follows a lifecycle (9 stages) with role-based participation</li>
+          <li>RPI decomposes into Research → Plan → Implement → Review with context isolation</li>
+          <li>Key constraint: "AI can't tell the difference between investigating and implementing"</li>
+          <li>Optimized for: systematic progression through phases with appropriate expertise at each stage</li>
+          <li>Failure mode: phase skipping or context contamination</li>
+          <li>Analogy: a hospital (triage → diagnosis → treatment → follow-up)</li>
+        </ul>
+      </div>
+
+      <p><strong>The IntentNet Explorer insight</strong>: these are not competing approaches — they occupy different positions on the intent-completeness spectrum. The plan graph should capture which philosophy produced each node:</p>
+      <ul>
+        <li><strong>SpecKit-mode</strong>: intent formally specified, constitutional compliance verified</li>
+        <li><strong>HVE-mode</strong>: intent structured into lifecycle phases with role-appropriate agents</li>
+        <li><strong>Attractor-mode</strong>: intent complete, deterministic production</li>
+        <li><strong>GasTown-mode</strong>: intent incomplete, multi-agent exploration with supervision</li>
+      </ul>
+      <p><strong>Wasteland is orthogonal</strong>: neither a philosophy of execution nor a lifecycle model. It's an economic/trust layer — a marketplace. It sits above all four as the reputation and federation substrate.</p>
+    </section>
+
+    <section class="section" id="s10-5">
+      <h3 class="section-heading"><span class="num">10.5</span> General Patterns and Workloads</h3>
+      <p>Six patterns that recur across all systems:</p>
+      <ol>
+        <li><strong>The Append-vs-Merge Tradeoff</strong> — cxdb uses append-only turns with invalidation edges. Dolt (Beads, Wasteland) uses SQL-native branching with three-way merge. Git (SpecKit, GasTown) uses file-level merge. Each makes different conflicts easy: append-only has no write conflicts but can have semantic conflicts; branch-and-merge handles parallel work but needs merge resolution; git-based approaches inherit git's strengths and limitations.</li>
+        <li><strong>The Compaction Problem</strong> — Leiden hierarchy (IntentNet Explorer) provides spatial compression. Semantic memory decay (Beads) provides temporal compression. Git history (SpecKit) is the implicit archive. No system has solved both spatial and temporal compaction in an integrated way.</li>
+        <li><strong>The Identity Spectrum</strong> — From simplest to most federable: git attribution → hash-based IDs (Beads) → rig/role/name (GasTown) → StrongDM attestation → DoltHub handles (Wasteland) → Verifiable Credentials (W3C). Each step adds capability (attestation, role granularity, federation) at the cost of complexity.</li>
+        <li><strong>The Phase Boundary Problem</strong> — Attractor uses natural-language edge conditions. RPI uses context isolation (<code>/clear</code> between phases). GasTown uses Molecules with typed I/O. SpecKit uses Phase -1 constitutional gates. All solve the same problem: how to make phase transitions explicit, observable, and enforceable. IntentNet Explorer visualizes these boundaries but doesn't create them.</li>
+        <li><strong>The Trust Bootstrapping Problem</strong> — Wasteland's stamps require external attestation. SpecKit's constitutional gates require spec compliance. GasTown's Witness role supervises agent output. All need an initial trust assumption — who stamps the first stamp? Who writes the constitution? Who appoints the first Witness? The bootstrap is always human.</li>
+        <li><strong>The Digital Twin as Intent Projection</strong> — A plan graph node that represents a future system state is a digital twin of intent. Federated subgraph subscription (Wasteland's MVR protocol) enables one team's intent projection to be visible to another team. The digital twin is not just a simulation — it's a navigable, queryable projection of what the system <em>should become</em>.</li>
+      </ol>
+    </section>
+
+  </div>
+</article>
+
+<!-- ═══════════════════════════════════════════
+     REFERENCES
+     ═══════════════════════════════════════════ -->
+<div class="references" id="references">
+  <h2>References</h2>
+
+  <div class="ref-item" id="ref1">
+    <span class="ref-num">1.</span>
+    <span class="ref-text"><a href="https://github.com/stanford-oval/storm" target="_blank" rel="noopener">GitHub — stanford-oval/storm: An LLM-powered knowledge curation system</a> <span class="ref-desc">— researches a topic and generates a full-length report</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref2">
+    <span class="ref-num">2.</span>
+    <span class="ref-text"><a href="https://arxiv.org/html/2404.16130v2" target="_blank" rel="noopener">A GraphRAG Approach to Query-Focused Summarization — arXiv</a> <span class="ref-desc">— generates community summaries from element summaries for nodes, edges, etc.</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref3">
+    <span class="ref-num">3.</span>
+    <span class="ref-text"><a href="https://arxiv.org/abs/2501.13956" target="_blank" rel="noopener">Zep: A Temporal Knowledge Graph Architecture for Agent Memory</a> <span class="ref-desc">— a novel memory layer service for AI agents</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref4">
+    <span class="ref-num">4.</span>
+    <span class="ref-text"><a href="https://github.com/getzep/graphiti" target="_blank" rel="noopener">getzep/graphiti: Build Real-Time Knowledge Graphs for AI Agents</a> <span class="ref-desc">— State of the Art in Agent Memory</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref5">
+    <span class="ref-num">5.</span>
+    <span class="ref-text"><a href="https://www.emergentmind.com/topics/zep-a-temporal-knowledge-graph-architecture" target="_blank" rel="noopener">Zep: Temporal Knowledge Graph Architecture — Emergent Mind</a> <span class="ref-desc">— deep memory retrieval and complex temporal reasoning</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref6">
+    <span class="ref-num">6.</span>
+    <span class="ref-text"><a href="https://www.microsoft.com/en-us/research/blog/graphrag-unlocking-llm-discovery-on-narrative-private-data/" target="_blank" rel="noopener">GraphRAG: Unlocking LLM discovery on narrative private data</a> <span class="ref-desc">— pre-generated reports for each semantic cluster</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref7">
+    <span class="ref-num">7.</span>
+    <span class="ref-text"><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC11428796/" target="_blank" rel="noopener">Concept Maps to Assess System Understanding</a> <span class="ref-desc">— concept mapping better suited to assess functional system understanding</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref8">
+    <span class="ref-num">8.</span>
+    <span class="ref-text"><a href="https://www.scirp.org/journal/paperinformation?paperid=27564" target="_blank" rel="noopener">Concept Maps as an Effective Tool for Assessing Students' Systems Thinking</a> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref9">
+    <span class="ref-num">9.</span>
+    <span class="ref-text"><a href="https://github.com/strongdm/cxdb/blob/main/docs/architecture.md" target="_blank" rel="noopener">cxdb/docs/architecture.md — GitHub</a> <span class="ref-desc">— Type Registry stores type descriptors</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref10">
+    <span class="ref-num">10.</span>
+    <span class="ref-text"><a href="https://github.com/strongdm/cxdb" target="_blank" rel="noopener">strongdm/cxdb — GitHub</a> <span class="ref-desc">— AI Context Store for agents and LLMs</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref11">
+    <span class="ref-num">11.</span>
+    <span class="ref-text"><a href="https://c4model.com" target="_blank" rel="noopener">C4 model: Home</a> <span class="ref-desc">— easy to learn, developer friendly approach to software architecture</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref12">
+    <span class="ref-num">12.</span>
+    <span class="ref-text"><a href="https://www.codesee.io/learning-center/c4-diagram" target="_blank" rel="noopener">C4 Diagram: the New Way to Visualize Software Architecture</a> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref13">
+    <span class="ref-num">13.</span>
+    <span class="ref-text"><a href="https://arc42.org" target="_blank" rel="noopener">arc42</a> <span class="ref-desc">— template for documentation and communication of software architectures</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref14">
+    <span class="ref-num">14.</span>
+    <span class="ref-text"><a href="https://arc42.org/documentation/" target="_blank" rel="noopener">arc42 Documentation</a> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref15">
+    <span class="ref-num">15.</span>
+    <span class="ref-text"><a href="https://github.com/github/spec-kit/blob/main/spec-driven.md" target="_blank" rel="noopener">spec-kit/spec-driven.md — GitHub</a> <span class="ref-desc">— specification-first workflows</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref16">
+    <span class="ref-num">16.</span>
+    <span class="ref-text"><a href="https://developer.microsoft.com/blog/spec-driven-development-spec-kit" target="_blank" rel="noopener">Diving Into Spec-Driven Development With GitHub Spec Kit</a> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref17">
+    <span class="ref-num">17.</span>
+    <span class="ref-text"><a href="https://www.linkedin.com/pulse/hypervelocity-engineering-year-front-lines-mike-lanzetta-45mtc" target="_blank" rel="noopener">Hypervelocity Engineering: A Year on the Front Lines — LinkedIn</a> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref18">
+    <span class="ref-num">18.</span>
+    <span class="ref-text"><a href="https://www.linkedin.com/pulse/what-hypervelocity-engineering-mike-lanzetta-ckfwc" target="_blank" rel="noopener">What is Hypervelocity Engineering? — LinkedIn</a> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref19">
+    <span class="ref-num">19.</span>
+    <span class="ref-text"><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8128064/" target="_blank" rel="noopener">Arena3Dweb: interactive 3D visualization of multilayered networks</a> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref20">
+    <span class="ref-num">20.</span>
+    <span class="ref-text"><a href="https://cioindex.com/reference/togaf-vs-zachman/" target="_blank" rel="noopener">TOGAF Vs. Zachman: Which Enterprise Architecture Framework?</a> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref21">
+    <span class="ref-num">21.</span>
+    <span class="ref-text"><a href="https://www.bmc.com/blogs/togaf-vs-zachman/" target="_blank" rel="noopener">TOGAF vs Zachman: What's The Difference? — BMC Software</a> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref22">
+    <span class="ref-num">22.</span>
+    <span class="ref-text"><a href="https://github.com/joelparkerhenderson/architecture-decision-record" target="_blank" rel="noopener">Architecture decision record (ADR) examples — GitHub</a> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref23">
+    <span class="ref-num">23.</span>
+    <span class="ref-text"><a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/architectural-decision-records/adr-process.html" target="_blank" rel="noopener">ADR process — AWS Prescriptive Guidance</a> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref24">
+    <span class="ref-num">24.</span>
+    <span class="ref-text"><a href="https://dl.acm.org/doi/10.1145/3597503.3639130" target="_blank" rel="noopener">Recovering Trace Links Between Software Documentation And Code</a> <span class="ref-desc">— TransArC for TLR between architecture documentation and code</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref25">
+    <span class="ref-num">25.</span>
+    <span class="ref-text"><a href="https://microsoft.github.io/hve-core/" target="_blank" rel="noopener">HVE Core — Microsoft</a> <span class="ref-desc">— Open-source Human-AI Engineering framework. 9-stage AI-assisted project lifecycle with RPI (Research → Plan → Implement → Review) workflow. Phase-based agent execution with context isolation and typed artifact handoff.</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref26">
+    <span class="ref-num">26.</span>
+    <span class="ref-text"><a href="https://github.com/steveyegge/beads" target="_blank" rel="noopener">steveyegge/beads — GitHub</a> <span class="ref-desc">— Dependency-aware task management with Dolt-backed versioned storage, semantic memory decay, and atomic claim operations for agent coordination.</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref27">
+    <span class="ref-num">27.</span>
+    <span class="ref-text"><a href="https://docs.gastownhall.ai" target="_blank" rel="noopener">GasTown Documentation — docs.gastownhall.ai</a> <span class="ref-desc">— Multi-agent coordination framework with full role taxonomy, Molecules/Formulas workflow system, and Propulsion Principle.</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref28">
+    <span class="ref-num">28.</span>
+    <span class="ref-text"><a href="https://github.com/gastownhall/marketplace" target="_blank" rel="noopener">Wasteland SKILL.md — gastownhall/marketplace GitHub</a> <span class="ref-desc">— Marketplace dynamics for agent work with multi-dimensional stamp-based reputation, portable DoltHub identity, and MVR protocol.</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+</div>
+
+</div><!-- .content-wrap -->
+</main>
+
+<script>
+// ═══ PROGRESS BAR ═══
+const progressBar = document.getElementById('progress-bar');
+window.addEventListener('scroll', () => {
+  const h = document.documentElement;
+  const pct = (h.scrollTop / (h.scrollHeight - h.clientHeight)) * 100;
+  progressBar.style.width = pct + '%';
+});
+
+// ═══ SIDEBAR NAV TOGGLES ═══
+document.querySelectorAll('.nav-part').forEach(el => {
+  el.addEventListener('click', () => el.classList.toggle('expanded'));
+});
+
+// ═══ ACTIVE SECTION TRACKING ═══
+const navLinks = document.querySelectorAll('.nav-link');
+const sections = document.querySelectorAll('.section, .part');
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const id = entry.target.id;
+      navLinks.forEach(l => l.classList.remove('active'));
+      const active = document.querySelector(`.nav-link[href="#${id}"]`);
+      if (active) active.classList.add('active');
+    }
+  });
+}, { rootMargin: '-20% 0px -60% 0px', threshold: 0 });
+sections.forEach(s => { if (s.id) observer.observe(s); });
+
+// ═══ PART COLLAPSE/EXPAND ═══
+function togglePart(header) {
+  header.closest('.part').classList.toggle('collapsed');
+}
+
+// Set initial max-height for part bodies
+document.querySelectorAll('.part-body').forEach(b => {
+  b.style.maxHeight = b.scrollHeight + 2000 + 'px';
+});
+
+// ═══ SEARCH ═══
+const overlay = document.getElementById('search-overlay');
+const searchInput = document.getElementById('search-input');
+const searchResults = document.getElementById('search-results');
+
+// Build search index from all text content
+const searchIndex = [];
+document.querySelectorAll('.section').forEach(sec => {
+  const heading = sec.querySelector('.section-heading');
+  const sectionTitle = heading ? heading.textContent : '';
+  // Get all text nodes
+  const paras = sec.querySelectorAll('p, li, td, .question-body, .question-title, .flow-step-title, .flow-step-desc');
+  paras.forEach(p => {
+    const text = p.textContent.trim();
+    if (text.length > 20) {
+      searchIndex.push({
+        section: sectionTitle,
+        text: text,
+        id: sec.id,
+        el: p
+      });
+    }
+  });
+});
+
+function openSearch() {
+  overlay.classList.add('active');
+  searchInput.focus();
+  searchInput.value = '';
+  searchResults.innerHTML = '';
+}
+
+function closeSearch() {
+  overlay.classList.remove('active');
+}
+
+document.getElementById('search-trigger').addEventListener('click', openSearch);
+
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+    e.preventDefault();
+    openSearch();
+  }
+  if (e.key === 'Escape') closeSearch();
+});
+
+overlay.addEventListener('click', e => { if (e.target === overlay) closeSearch(); });
+
+searchInput.addEventListener('input', () => {
+  const q = searchInput.value.toLowerCase().trim();
+  if (q.length < 2) { searchResults.innerHTML = ''; return; }
+
+  const matches = searchIndex
+    .filter(item => item.text.toLowerCase().includes(q))
+    .slice(0, 8);
+
+  searchResults.innerHTML = matches.map(m => {
+    const idx = m.text.toLowerCase().indexOf(q);
+    const start = Math.max(0, idx - 40);
+    const end = Math.min(m.text.length, idx + q.length + 60);
+    let snippet = (start > 0 ? '...' : '') + m.text.slice(start, end) + (end < m.text.length ? '...' : '');
+    // Highlight match
+    const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+    snippet = snippet.replace(re, '<mark>$1</mark>');
+
+    return `<div class="search-result" data-id="${m.id}">
+      <div class="search-result-section">${m.section || 'Document'}</div>
+      <div class="search-result-text">${snippet}</div>
+    </div>`;
+  }).join('');
+
+  document.querySelectorAll('.search-result').forEach(r => {
+    r.addEventListener('click', () => {
+      const id = r.dataset.id;
+      closeSearch();
+      // Expand parent part if collapsed
+      const target = document.getElementById(id);
+      if (target) {
+        const part = target.closest('.part');
+        if (part && part.classList.contains('collapsed')) {
+          part.classList.remove('collapsed');
+          part.querySelector('.part-body').style.maxHeight = part.querySelector('.part-body').scrollHeight + 2000 + 'px';
+        }
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  });
+});
+
+// ═══ SIDEBAR MOBILE TOGGLE ═══
+document.getElementById('sidebar-toggle').addEventListener('click', () => {
+  document.getElementById('sidebar').classList.toggle('open');
+});
+
+// Close sidebar on nav click (mobile)
+document.querySelectorAll('.nav-link').forEach(link => {
+  link.addEventListener('click', () => {
+    if (window.innerWidth <= 920) {
+      document.getElementById('sidebar').classList.remove('open');
+    }
+    // Expand target part if collapsed
+    const targetId = link.getAttribute('href').slice(1);
+    const target = document.getElementById(targetId);
+    if (target) {
+      const part = target.closest('.part');
+      if (part && part.classList.contains('collapsed')) {
+        part.classList.remove('collapsed');
+        part.querySelector('.part-body').style.maxHeight = part.querySelector('.part-body').scrollHeight + 2000 + 'px';
+      }
+    }
+  });
+});
+</script>
+</body>
+</html>
