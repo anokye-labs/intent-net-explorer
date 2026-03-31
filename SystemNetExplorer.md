@@ -387,6 +387,11 @@ The pipeline's engine-agnostic design reflects the Attractor philosophy: define 
 | **Arena3Dweb** | Browser-based 3D multilayer network visualization. Parallel planes per layer, inter-layer connectors.[^19] |
 | **Zachman Framework** | 6×6 matrix of stakeholder viewpoints × interrogatives. The same plan rendered differently for different audiences.[^20][^21] |
 | **ADRs (Architecture Decision Records)** | Canonical format for capturing why decisions were made. One ADR triggers cascading downstream ADRs.[^22][^23] |
+| **OpenAI Harness Engineering (Codex)** | Zero manually-written-code codebase: ~1M lines in 5 months, 3 engineers, ~3.5 PRs/engineer/day. Defines **harness engineering** as designing environments, scaffolding, and feedback loops — not writing code. `AGENTS.md` as table of contents (not encyclopedia), with a structured `docs/` directory as the true system of record. Repository as the sole epistemic boundary: "from the agent's point of view, anything it can't access in-context doesn't exist." Rigid mechanical layer enforcement: `Types → Config → Repo → Service → Runtime → UI`. "Golden principles" encoded as linters + recurring cleanup agents as continuous garbage collection. Minimal blocking merge gates: "corrections are cheap, waiting is expensive." Agent-to-agent review replacing human review. Plans as first-class versioned artifacts checked into the repo alongside code.[^29] |
+| **Anthropic Long-Running Harness** | GAN-inspired multi-agent architecture applied to autonomous software development: generator + evaluator agents, evolved to planner + generator + evaluator. The self-evaluation problem — agents reliably praise their own mediocre work — identified as a fundamental failure mode, addressed by **separating the agent doing the work from the agent judging it**. Context anxiety: models prematurely wrap up as the context window fills; context resets (full clear + structured handoff) outperform compaction for persistent anxiety. Sprint contracts: generator and evaluator negotiate "what done looks like" before code is written, bridging the gap between high-level specs and testable behavior. Evaluator uses Playwright to drive the running application, grading against four criteria: design quality, originality, craft, functionality. "Every component in a harness encodes an assumption about what the model can't do on its own" — harness complexity should *decrease* as models improve. Opus 4.6 improvements removed the need for context resets entirely, validating this principle.[^30] |
+| **Dan Shapiro's Five Levels** | NHTSA-inspired five-level taxonomy of coding automation: **L0** (manual), **L1** (discrete task offload), **L2** (pairing — where 90% of "AI-native" developers live), **L3** (manager reviewing diffs — where almost everyone tops out), **L4** (PM writing specs — "you've become that which you loathed"), **L5** (Dark Factory — Fanuc reference — "specs → software, humans neither needed nor welcome"). Key insight: each level "feels like you are done. But you are not done." The taxonomy gives teams a common language for current position and trajectory. L4 is where systems like IntentNet Explorer become load-bearing: the spec is the input, the graph is the spec's live representation, and the human's job is refining intent — not code.[^31] |
+| **The Ralph Wiggum Loop** | Named execution pattern for the fundamental agent autonomy cycle: **Read → Act → Look → Plan → Handle**, looping until convergence. Referenced independently by both OpenAI [^29] and Anthropic [^30] as the baseline continuous iteration primitive. Anthropic added an official plugin to Claude Code. The loop is not an architecture — it's the minimal heartbeat that keeps an agent running without human prompting. For IntentNet Explorer, each iteration of the Ralph Wiggum Loop is a candidate `com.plan.AgentIteration` turn in the graph: the loop's execution trace *is* the execution visibility problem. A plan graph that can't represent loop state cannot represent autonomous agent progress. |
+| **StrongDM Satisfaction Testing / Digital Twin Universe** | Two interconnected validation patterns from the StrongDM Software Factory. **Satisfaction testing**: LLM-as-judge evaluates whether agent trajectories satisfy user scenarios — not whether code passes unit tests. Scenarios are stored *outside* the codebase (like ML holdout sets) to prevent reward hacking: an agent that can read the test suite can Goodhart its way to 100% pass rate. **Digital Twin Universe (DTU)**: behavioral clones of users, integrations, and systems that enable integration-level scenario validation without touching production. Together they define a validation philosophy: assert on *intent satisfaction*, not code correctness, and protect the evaluation signal from the thing being evaluated. |
 ### 7.2 Key Research Findings
 - Concept maps produce better functional system understanding than verbal explanation — the act of *constructing* a map externalizes ambiguities[^7][^8]
 - GraphRAG outperforms naive RAG for global sensemaking queries ("what are the main themes?")[^2]
@@ -445,6 +450,18 @@ These are the unresolved questions from the design conversation. An agent brains
 
 24. **SpecKit's constitutional model as a graph constraint system** — SpecKit's 9 immutable articles constrain all downstream decisions. IntentNet Explorer has an Axioms/Principles layer (§2.1) but no enforcement mechanism. Should principles in the graph be *enforceable constraints* (like SpecKit's Phase -1 gates) rather than passive annotations? What does "constitutional compliance checking" look like for a plan graph?
 
+25. **Harness complexity as a graph signal** — Anthropic's article argues that harness complexity is inversely related to model capability: "every component in a harness encodes an assumption about what the model can't do on its own."[^30] If this is true, the harness itself is a record of model limitations at a point in time. Should IntentNet Explorer represent harness components as nodes in the plan graph — first-class artifacts with a `valid_to` timestamp that expires as models improve? Who is responsible for stress-testing those assumptions and deprecating obsolete harness nodes?
+
+26. **The epistemic boundary problem** — OpenAI's harness engineering practice rests on a single axiom: "from the agent's point of view, anything it can't access in-context doesn't exist."[^29] The repository is the sole source of truth. IntentNet Explorer is the sensemaking surface *for* that repository. But the plan graph is built from conversations, specs, and extractions — content that often lives *outside* the repository. Does IntentNet Explorer need to enforce its own epistemic boundary? Should the graph refuse to represent knowledge that has no persistent repository artifact backing it?
+
+27. **Where does IntentNet Explorer sit on Shapiro's Five Levels?** — Shapiro's framework places spec-writing at L4, with L5 as the fully dark factory.[^31] IntentNet Explorer is explicitly a sensemaking surface for human-agent collaboration — it assumes a human is reading the graph and making decisions. That places it between L3 (human reviewing diffs) and L4 (human writing specs). But can the plan graph evolve toward L5? At what point does a sufficiently mature graph allow a fully autonomous agent to operate without human review — and is that a design goal or a design risk?
+
+28. **Self-evaluation in the plan graph** — The Anthropic evaluator problem is not limited to code generation.[^30] Extraction agents that build the plan graph are also prone to praising their own extractions. An agent that extracts concepts from a spec and then asks "are these the right concepts?" is performing the same self-evaluation that produces mediocre frontend designs. Should the extraction pipeline adopt the generator-evaluator separation? Does IntentNet Explorer need a dedicated *graph critic* agent — distinct from the extraction agent — whose only job is to find gaps, inconsistencies, and under-specified nodes in the plan graph?
+
+29. **Context resets vs. graph continuity** — Anthropic's harness uses context resets to address context anxiety: clear the window, hand off a structured artifact, start fresh.[^30] The plan graph is *designed* to be that structured handoff artifact — the `com.plan.*` turn log is persistent state that survives context resets. But context resets are also destructive: the new agent has no memory of the *reasoning* that led to the current graph state, only the graph state itself. The `[EXTRACTED]` provenance edges exist precisely to preserve that reasoning. Does the graph model need to encode "this node was produced by an agent that had context of [N] prior turns"? Is context depth a meaningful node property?
+
+30. **Satisfaction testing vs. traceability** — StrongDM's satisfaction testing stores evaluation scenarios outside the codebase to prevent reward hacking. IntentNet Explorer's traceability model does the opposite: it stores intent *inside* the graph, adjacent to the code symbols that implement it. This creates a potential Goodharting risk: an agent that can read the plan graph can optimize for satisfying graph edges rather than satisfying actual user intent. Is there an analog to the holdout set in a plan graph? Should some intent nodes be "sealed" — readable by humans for verification, but invisible to the code-generation agents that implement them?
+
 ***
 ## Part 9: The System in One Picture
 ```
@@ -483,23 +500,23 @@ Conversation (any length, any starting point)
 
 ### 10.1 Named Subsystems
 
-Eight systems compared across nine subsystem dimensions. Each system is a separate entity from a different organization or author — they are never combined.
+Eleven systems compared across nine subsystem dimensions. Each system is a separate entity from a different organization or author — they are never combined.
 
-| Subsystem | IntentNet Explorer | SpecKit | StrongDM Factory | HVE | HVE Core | Beads | GasTown | Wasteland |
-|---|---|---|---|---|---|---|---|---|
-| **Graph Store** | cxdb (append-only turn DAG) | Git-based markdown artifacts (spec.md, plan.md, tasks.md) | cxdb | Not specified | `.copilot-tracking/` directory | Dolt (versioned SQL, cell-level merge) | Git-backed hooks + `.beads/` | Dolt + DoltHub |
-| **Intent Model** | 5-layer semantic graph (Axioms→Concepts→Work Items→Decisions→Risks) | Constitution → Spec → Plan → Tasks (4-layer hierarchy) | Seed → Harness → Feedback Loop | Plan as agent constitution; separable flows of effort | 9-stage lifecycle crossed with role matrix | Dependency-aware task graph (epic.task.subtask) | Convoy-bundled beads across rigs | Wanted board with fractal decomposition |
-| **Identity** | Open question — principles settled, implementation not (VCs, DIDs, StrongDM ID all candidates) | Not explicit (git author) | StrongDM ID (attestation-based) | Not specified | Not specified | Git author + hash-based IDs | `rig/role/name` per-action attribution | DoltHub handles, portable across instances |
-| **Trust/Reputation** | Brief mention of "trust-tiered visualization" | Constitutional compliance gates (Phase -1 checks) | Not explicit | Not explicit | Not explicit | Not explicit | Witness supervision; escalation severity routing | Multi-dimensional stamps ("you cannot write in your own yearbook") |
-| **Execution Model** | Visualizes others' execution; no execution engine of its own | 6-phase workflow: Constitution→Specify→Plan→Tasks→Implement→Verify | Attractor DAG (deterministic, single-agent, phase-based) | Intent engineering; separable flows enable delegation | RPI pipeline (Research→Plan→Implement→Review); context isolation between phases | `bd ready` surfaces unblocked tasks; agents claim and execute | Propulsion Principle; Mayor→Deacon→Witness→Crew/Polecats hierarchy | Post→Claim→Done→Stamp lifecycle |
-| **Agent Coordination** | Fluid Framework (sync only, no coordination model) | 25+ agent integrations; MAQA multi-agent QA with parallel worktrees | Single-agent per Attractor DAG | Not specified (delegated to "flows of effort") | Role-based (9 roles × 9 stages matrix) | Atomic claim operations; contributor vs. maintainer roles | Full taxonomy: persistent Crew, ephemeral Polecats, Witness/Deacon supervision | No central coordination — marketplace dynamics |
-| **Compaction** | Leiden hierarchy + pyramid summaries | Not explicit (git history is the archive) | Not explicit | Not explicit | Not explicit | Semantic memory decay (summarize closed tasks) | Not explicit | Not explicit |
-| **Federation** | Not addressed | Not addressed | Not explicit | Not specified | Not addressed | Not addressed (single-repo) | Highway Operations Protocol (planned) | Core design: portable identity + MVR protocol across instances |
-| **Sensemaking Surface** | **Primary focus** — Bevy renderer, semantic zoom, 2.5D stack, node page view | Markdown artifacts; VS Code extension for visual orchestration | Not addressed (agents consume directly) | Not addressed | VS Code Copilot Chat integration | CLI + JSON output (agent-legible, not human-spatial) | CLI + `gt` commands | CLI + DoltHub web UI |
+| Subsystem | IntentNet Explorer | SpecKit | HVE | HVE Core | Beads | GasTown | Wasteland | **OpenAI Harness** | **Anthropic Harness** | **StrongDM Factory** |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **Graph Store** | cxdb (append-only turn DAG) | Git-based markdown artifacts (spec.md, plan.md, tasks.md) | Not specified | `.copilot-tracking/` directory | Dolt (versioned SQL, cell-level merge) | Git-backed hooks + `.beads/` | Dolt + DoltHub | Repository + structured `docs/` directory; execution plans checked into repo | Files as inter-agent communication (generator writes, evaluator reads); no graph store | cxdb |
+| **Intent Model** | 5-layer semantic graph (Axioms→Concepts→Work Items→Decisions→Risks) | Constitution → Spec → Plan → Tasks (4-layer hierarchy) | Plan as agent constitution; separable flows of effort | 9-stage lifecycle × role matrix | Dependency-aware task graph (epic.task.subtask) | Convoy-bundled beads across rigs | Wanted board with fractal decomposition | `AGENTS.md` as map (not encyclopedia); repo-local versioned plans as first-class artifacts | Planner spec (1-4 sentence prompt → full product spec); sprint contracts as negotiated intent per sprint | Seed → Harness → Feedback Loop |
+| **Identity** | Open question (VCs, DIDs, StrongDM ID all candidates) | Not explicit (git author) | Not specified | Not specified | Git author + hash-based IDs | `rig/role/name` per-action attribution | DoltHub handles, portable across instances | Not explicit (human steering via prompt; agent = Codex) | Not explicit (planner/generator/evaluator as role types, not identities) | StrongDM ID (attestation-based) |
+| **Trust/Reputation** | Brief mention of "trust-tiered visualization" | Constitutional compliance gates (Phase -1 checks) | Not explicit | Not explicit | Not explicit | Witness supervision; escalation severity routing | Multi-dimensional stamps ("you cannot write in your own yearbook") | Agent-to-agent review replaces human review; minimal blocking gates ("corrections are cheap") | Sprint contracts + evaluator grading against four criteria; Playwright-driven functional verification | Satisfaction testing (LLM-as-judge); DTU behavioral clones |
+| **Execution Model** | Visualizes others' execution; no execution engine of its own | 6-phase workflow: Constitution→Specify→Plan→Tasks→Implement→Verify | Intent engineering; separable flows enable delegation | RPI pipeline (Research→Plan→Implement→Review); context isolation between phases | `bd ready` surfaces unblocked tasks; agents claim and execute | Propulsion Principle; Mayor→Deacon→Witness→Crew/Polecats hierarchy | Post→Claim→Done→Stamp lifecycle | Ralph Wiggum Loop (continuous iteration until convergence); Codex drives PR open → agent review → respond → merge | Three-agent loop: planner (once) → generator (per sprint) → evaluator (per sprint) with sprint contracts; context resets for long runs | Attractor DAG (deterministic, single-agent, phase-based) |
+| **Agent Coordination** | Fluid Framework (sync only, no coordination model) | 25+ agent integrations; MAQA multi-agent QA with parallel worktrees | Not specified (delegated to "flows of effort") | Role-based (9 roles × 9 stages matrix) | Atomic claim operations; contributor vs. maintainer roles | Full taxonomy: persistent Crew, ephemeral Polecats, Witness/Deacon supervision | No central coordination — marketplace dynamics | Agent-to-agent review; doc-gardening agents as background tasks; human escalation only when judgment required | Explicit role separation (planner vs. generator vs. evaluator); sprint contracts as coordination protocol between generator and evaluator | Single-agent per Attractor DAG |
+| **Compaction** | Leiden hierarchy + pyramid summaries | Not explicit (git history is the archive) | Not explicit | Not explicit | Semantic memory decay (summarize closed tasks) | Not explicit | Not explicit | Context = repo; no in-context compaction needed — repo is always fresh context | Context resets (full window clear + structured handoff artifact) outperform compaction for anxiety-prone models; Opus 4.6 removed need | Not explicit |
+| **Federation** | Not addressed | Not addressed | Not specified | Not addressed | Not addressed (single-repo) | Highway Operations Protocol (planned) | Core design: portable identity + MVR protocol across instances | Not addressed; single-repo, single-team philosophy | Not addressed | Not explicit |
+| **Sensemaking Surface** | **Primary focus** — Bevy renderer, semantic zoom, 2.5D stack, node page view | Markdown artifacts; VS Code extension for visual orchestration | Not addressed | VS Code Copilot Chat integration | CLI + JSON output (agent-legible, not human-spatial) | CLI + `gt` commands | CLI + DoltHub web UI | **No explicit sensemaking surface** — humans read the repo directly; quality grading docs are closest analog | **No explicit sensemaking surface** — evaluator's Playwright output is machine-readable; no human navigation layer | Not addressed (agents consume directly) |
 
 ### 10.2 Radar Comparison Chart
 
-Each system scored on 8 dimensions (0–5 scale). No system covers all dimensions.
+Each system scored on 8 dimensions (0–5 scale). No system covers all dimensions. Three new harness systems added.
 
 **Dimensions**: Intent Formalization, Execution Observability, Multi-Agent Coordination, Identity & Attribution, Trust & Reputation, Federation, Human Sensemaking, Context Management.
 
@@ -513,12 +530,17 @@ Each system scored on 8 dimensions (0–5 scale). No system covers all dimension
 | **Beads** | 3 | 2 | 3 | 2 | 1 | 0 | 1 | 4 |
 | **GasTown** | 2 | 4 | 5 | 5 | 3 | 2 | 1 | 2 |
 | **Wasteland** | 2 | 1 | 1 | 4 | 5 | 5 | 1 | 1 |
+| **OpenAI Harness** | 3 | 3 | 2 | 1 | 3 | 0 | 1 | 5 |
+| **Anthropic Harness** | 3 | 4 | 4 | 1 | 4 | 0 | 1 | 4 |
+| **StrongDM Satisfaction Testing** | 2 | 3 | 1 | 1 | 4 | 0 | 0 | 1 |
 
 **What the chart reveals**: IntentNet Explorer's unique strength is sensemaking + intent formalization. Its glaring gaps: coordination, identity, trust, federation. GasTown's unique strength: coordination + identity. Wasteland's: federation + trust. SpecKit's: intent formalization + trust (via constitutional gates). The composite system — if these could be layered — would cover all eight dimensions.
 
+**What the updated chart adds**: The harness systems cluster in a different region than the frameworks already in the document. All three harness entries score low on Intent Formalization (1-3) and Federation (0) but relatively high on Trust (3-4) and Context Management (4-5). This is not accidental — harnesses are *execution environments*, not *intent models*. They encode assumptions about what agents can't do, not what the system is supposed to become. IntentNet Explorer's unique position — high Intent, high Sensemaking, low everything else — makes it complementary to harnesses, not competitive with them. The Anthropic harness in particular scores highest on Coordination (4) among the harness systems: the generator-evaluator-planner triad is a more explicit coordination model than anything in OpenAI's single-loop approach.
+
 ### 10.3 Design Critique: What IntentNet Explorer Doesn't Have (Yet)
 
-Nine specific critiques drawn from cross-system analysis:
+Twelve specific critiques drawn from cross-system analysis (1–9 from original cross-system analysis, 10–12 from harness engineering):
 
 1. **No multi-agent coordination model.** GasTown has a complete role taxonomy; HVE Core has a 9-role × 9-stage matrix; SpecKit's MAQA extension runs parallel agents in isolated worktrees. IntentNet Explorer has Fluid Framework sync but no concept of agent roles, supervision, or lifecycle.
 
@@ -537,6 +559,12 @@ Nine specific critiques drawn from cross-system analysis:
 8. **No workflow templating.** GasTown's Molecules/Formulas. SpecKit's templates and presets. IntentNet Explorer's extraction pipeline is hardcoded.
 
 9. **SpecKit's bidirectional feedback loop is more developed.** SpecKit explicitly models production metrics → spec updates → code regeneration. IntentNet Explorer's feedback loop (§1.3) is conceptual; SpecKit has concrete commands (`/speckit.verify`) that close the loop.
+
+10. **No harness representation layer.** Every system in the radar chart that runs agents has a harness: an environment, scaffolding, and feedback loop that shapes what the agent can do. IntentNet Explorer visualizes plans, decisions, and code — but not the harness that produced them. A node extracted by a generator agent running inside a strict sprint-contract harness[^30] is epistemically different from a node extracted by a single Codex run inside a minimal-gate environment.[^29] The harness is part of the node's provenance, and that provenance is currently invisible.
+
+11. **No evaluation scenario representation.** StrongDM's satisfaction testing keeps scenarios outside the codebase to prevent Goodharting. IntentNet Explorer's traceability model keeps intent *inside* the graph, adjacent to implementation. These are in tension. If a code agent can read the plan graph, it can optimize for satisfying graph edges rather than actual user outcomes. The plan graph needs a concept of sealed or blinded intent nodes — evaluation scenarios that are readable by humans (for verification) but hidden from code-generation agents (to preserve the evaluation signal). No such concept exists in the current model.
+
+12. **No automation level annotation.** Shapiro's Five Levels[^31] give a vocabulary for how much human judgment went into producing a given artifact. A decision node produced by a human in full L0 mode is different from one produced by an L4 system where the human wrote a spec and walked away. The graph currently treats all nodes as equally authored. An automation level annotation (`L0` through `L5`) per node would make the human/agent contribution boundary explicit — which is exactly the kind of provenance information that trust-tiered visualization (§6.3) would need to function.
 
 ### 10.4 Two Philosophies of Agent Execution: Attractor vs. GasTown
 
@@ -593,6 +621,117 @@ Six patterns that recur across all systems:
 5. **The Trust Bootstrapping Problem** — Wasteland's stamps require external attestation. SpecKit's constitutional gates require spec compliance. GasTown's Witness role supervises agent output. All need an initial trust assumption — who stamps the first stamp? Who writes the constitution? Who appoints the first Witness? The bootstrap is always human.
 
 6. **The Digital Twin as Intent Projection** — A plan graph node that represents a future system state is a digital twin of intent. Federated subgraph subscription (Wasteland's MVR protocol) enables one team's intent projection to be visible to another team. The digital twin is not just a simulation — it's a navigable, queryable projection of what the system *should become*.
+
+---
+
+## Part 11: The Harness Engineering Landscape
+
+### 11.1 What Is a Harness?
+
+The term appears independently across three separate research programs in early 2026, and each definition illuminates a different facet of the same concept.
+
+OpenAI's Codex team coins it directly: **harness engineering** is "the work of designing environments, scaffolding, and feedback loops that allow agents to do reliable work."[^29] Their framing is operational — the harness is what replaces the codebase as the primary object of human engineering attention when agents write all the code. A team of three engineers maintaining a million-line codebase has no business being in the code itself. Their leverage is in the harness: what tools does the agent have access to? What constraints are mechanically enforced? What does the feedback loop look like when something goes wrong?
+
+Anthropic's formulation is more epistemological: "every component in a harness encodes an assumption about what the model can't do on its own."[^30] This is not just a description — it's a design principle with a built-in deprecation strategy. If a harness component exists because the model can't reliably self-evaluate, and the model's self-evaluation improves, the component should be removed. Harnesses that outlive their assumptions are technical debt with a human cost: they add latency, tokens, and orchestration complexity for no gain. Anthropic's own sprint-contract mechanism became unnecessary when Opus 4.6 removed context anxiety — the harness evolved in response to model capability.
+
+Dan Shapiro's framing is sociological: the harness determines what level of the Five Levels taxonomy you actually occupy.[^31] An L2 developer using Claude Code for autocomplete is operating inside an implicit harness — the IDE, the linter, the test suite. An L4 developer writing specs and walking away is operating inside a much more explicit harness: a planner, a spec format, a verification loop. The harness is the infrastructure that makes a given level of automation stable rather than accidental.
+
+**The synthesis**: a harness is a *trust proxy*. Where you don't trust the agent to make reliable decisions on its own, you add a harness component. The shape of the harness is a map of your beliefs about where the agent's judgment fails. IntentNet Explorer, as the sensemaking surface for these systems, faces a question the three articles don't fully answer: how should the plan graph *represent* a harness? What kind of node is a sprint contract? What kind of edge is a mechanical layer enforcement rule?
+
+### 11.2 Three Harness Architectures
+
+The three articles describe architectures with fundamentally different control structures. Mapping them side by side reveals competing philosophies about where trust enforcement should live.
+
+| Dimension | OpenAI / Codex Harness | Anthropic Long-Running Harness | StrongDM Satisfaction Testing |
+|---|---|---|---|
+| **Core pattern** | Repository as epistemic boundary + mechanical constraints + continuous cleanup agents | Generator-evaluator separation (GAN-inspired); planner + generator + evaluator | LLM-as-judge evaluating trajectory satisfaction; scenarios as holdout sets |
+| **Where trust is enforced** | Mechanically: custom linters, structural tests, layer dependency validators | Structurally: role separation (evaluator cannot be the generator); sprint contracts | Statistically: external judge over trajectory; scenarios sealed outside codebase |
+| **Context management** | Context = repo; `AGENTS.md` as map into deeper docs; progressive disclosure | Context resets (full clear + handoff artifact) for anxiety-prone models; compaction for Opus 4.6+ | Not addressed; scenarios are per-evaluation, not accumulated |
+| **Feedback loop** | Agent-to-agent review; recurring cleanup agents scan for deviations; quality grading docs updated continuously | Sprint contract negotiation → generator builds → evaluator tests via Playwright → feedback returned to generator | Trajectory satisfies scenario? Pass/fail with LLM reasoning; failed scenarios reintroduced as training signal |
+| **Failure mode addressed** | Architectural drift (agent replicates bad patterns); context fragmentation (agent can't find relevant docs) | Self-evaluation inflation (agent praises own work); context anxiety (agent wraps up prematurely) | Reward hacking (agent optimizes for test-visible criteria rather than user intent) |
+| **Human role** | Steer priorities; translate feedback into acceptance criteria; escalation judgment | Define grading criteria; review planner spec; interpret evaluator output | Write scenarios (sealed); review judgment calls; approve model updates |
+| **Harness evolution signal** | Quality grading docs updated over time; golden principles encoded as patterns are proven | Harness components removed as model capability increases; sprint construct dropped with Opus 4.6 | Scenarios evolve as product evolves; judge model updated as taste evolves |
+| **What the plan graph sees** | Layer dependency violations as constraint edges; plan artifacts as `com.plan.ExecutionPlan` nodes | Sprint contracts as negotiated intent nodes; evaluator verdicts as validation edges | Scenario satisfaction as a coverage layer; failed trajectories as risk nodes |
+
+The most important divergence is the **locus of enforcement**. OpenAI pushes enforcement into the repository itself — the rules are code, the violations are CI failures, and the agent encounters them as red builds.[^29] Anthropic pushes enforcement into agent architecture — a separate evaluator role with calibrated skepticism is more tractable than trying to make the generator critical of its own work.[^30] StrongDM pushes enforcement outside the system entirely — the scenario holdout set is the only part of the validation loop the agent cannot Goodhart against.
+
+These are not competing approaches to the same problem. They address different failure modes at different layers of the trust stack. A complete harness design might employ all three: mechanical constraints for structural invariants (OpenAI pattern), role separation for quality judgment (Anthropic pattern), and sealed scenarios for behavioral validation (StrongDM pattern). The question for IntentNet Explorer is which of these layers produces artifacts that belong in the plan graph — and which are execution infrastructure that the graph should represent without absorbing.
+
+**The IntentNet Explorer position**: the plan graph is not a harness. It does not enforce constraints; it represents them. It does not run evaluators; it represents their verdicts. The harness produces evidence — sprint contracts, evaluator verdicts, scenario results, quality grades — and that evidence belongs in the graph as typed nodes with `[EXTRACTED]` provenance pointing back to the harness run that produced them. The harness is the factory floor; IntentNet Explorer is the quality dashboard.
+
+### 11.3 The Five Levels of Coding Automation
+
+Shapiro's taxonomy is the first framework in this document that names *where the human is*, not just what the system does.[^31] Every other framework — SpecKit, HVE, Attractor, GasTown — is an architecture for the system. The Five Levels is a map of human position within that architecture.
+
+| Level | Shapiro's Label | What the Human Does | What the Agent Does | IntentNet Explorer's Role |
+|---|---|---|---|---|
+| **L0** | Manual | Everything — design, code, test, deploy | Autocomplete, search | Not applicable; no plan graph, no agent loop |
+| **L1** | Discrete task offload | Writes code; delegates isolated sub-tasks | Writes unit tests, docstrings, regex | Incidental; plan graph is documentation, not active infrastructure |
+| **L2** | Pairing | Stays in the loop; reviews agent output inline | Writes adjacent code; suggests alternatives | Navigation aid; human uses the graph to orient themselves while reviewing |
+| **L3** | Manager (reviewing diffs) | Reviews PRs; approves or rejects; catches intent violations | Generates features end-to-end; opens PRs | **Core use case**: the graph is the review surface. Unconnected symbols, violated constraints, and architectural drift are graph signals that make diff review tractable. |
+| **L4** | PM (writing specs) | Writes spec; argues with agent about spec; validates outcomes | Builds entire features from spec; opens PRs; iterates on failures | **Primary home**: the plan graph is the spec. The human operates entirely inside IntentNet Explorer — editing the graph, pinning questions, resolving constraints — and never touches the code. |
+| **L5** | Dark Factory | Writes nothing; defines nothing; possibly reviews aggregate metrics | Operates a fully autonomous loop: spec → code → test → deploy | **Aspirational**: can the plan graph be an autonomous agent's sole input and output? At L5, IntentNet Explorer either becomes the terminal — the only interface humans have to the factory — or becomes vestigial. |
+
+The most important row is L3. Shapiro notes that "almost everyone tops out here" — human judgment is still in the loop, but it is operating on agent output, not writing code.[^31] This is exactly the scenario IntentNet Explorer is designed for: a human reviewing a large PR cannot meaningfully assess correctness from a diff alone. They need to know which nodes in the plan graph the PR is supposed to be satisfying, whether those nodes are satisfied, and what constraints the PR might be violating. The graph is the review surface, and at L3, the review surface is the bottleneck.
+
+The transition from L3 to L4 is philosophically significant. At L4, the human has stopped reviewing code and started writing intent. That is precisely the shift from "code review as graph review" (§1.5) to "the plan graph as the primary artifact." The human is now a graph editor, not a code reviewer. IntentNet Explorer at L4 is not a review aid — it is the primary work surface.
+
+L5 is deliberately left as an open question. The Dark Factory metaphor — Fanuc's robot factory staffed by robots, dark because humans are neither needed nor welcome[^31] — is provocative precisely because it's unclear whether IntentNet Explorer belongs inside the factory or outside it. The plan graph might be the seed that the factory consumes; it might be the dashboard that humans consult from outside the factory floor; or at L5, the distinction collapses entirely and the "plan" is itself an emergent output of the factory rather than an input to it.
+
+### 11.4 The Testing-Evals Spectrum
+
+The question "how do you know the agent did what you wanted?" has produced radically different answers across the systems now in this document. These answers form a spectrum from mechanically verifiable to statistically assessed — and the right point on the spectrum depends not on philosophical preference but on the nature of the artifact being validated.
+
+| Validation Approach | What It Asserts | Pass/Fail Model | Who Writes It | Placement Relative to Code | Primary Failure Mode |
+|---|---|---|---|---|---|
+| **Traditional unit tests** | "This function returns X given input Y" | Binary, deterministic | Developer or agent | Inside codebase; runs in CI | Tests pass, behavior is wrong (coverage gap); tests are brittle to refactoring |
+| **Structural / linter checks** | "This code respects architectural invariants" | Binary, deterministic | Platform team or agent | Inside repo; enforced mechanically (OpenAI model[^29]) | Invariants were wrong; catches form, not behavior |
+| **Sprint contract evals** | "This sprint's deliverables meet the agreed criteria" | Scored (4 criteria), threshold-gated | Generator + evaluator negotiate | Per-sprint artifact; attached to feature spec (Anthropic model[^30]) | Self-referential if evaluator is under-calibrated; latency per sprint |
+| **Satisfaction testing** | "This agent trajectory satisfied this user scenario" | LLM-judged pass/fail with reasoning | Human (scenario author) | Outside codebase as holdout set (StrongDM model) | Scenario set staleness; LLM judge drift; expensive per run |
+| **Formal verification** | "This code provably satisfies this specification under all inputs" | Mathematical proof | Formal methods engineer | Proof annotations inline with code | Undecidable for general programs; tooling immaturity |
+
+**The key insight from Anthropic**: "agents tend to respond by confidently praising the work — even when, to a human observer, the quality is obviously mediocre."[^30] This is not a problem with a deterministic fix. A unit test that passes when the agent writes the test and the implementation together is not evidence of correctness — it is evidence of internal consistency. The test and the code are both wrong in the same direction.
+
+The METR study provides the hardest empirical counterpoint to intuition: AI-assisted development *slowed* experienced developers by 19% on real-world coding tasks, while those same developers *believed* it sped them up by 24%.[^32] The 43-point gap between measured reality and felt experience is the "vibes problem" — developers optimizing for the sensation of progress rather than measured throughput. Traditional unit tests don't catch this: they validate code, not the productivity of the workflow that produced it. Evals are the right unit of analysis, but the METR study suggests the evals themselves need to be designed to catch self-deception.
+
+Tessl's position — "evals are the new unit tests"[^33] — should be read carefully. The parallel is useful for adoption (treat evals as first-class artifacts that newcomers look at first) but misleading about epistemology. A unit test is a binary deterministic assertion; an eval is a statistical distribution over model behavior. Designing evals requires thinking about sample sizes, distributional shift, and judge calibration — none of which apply to unit tests. The framing that evals *replace* unit tests is wrong; the framing that evals occupy the *same organizational role* (primary quality signal, visible to all contributors, blocking on failure) is right.
+
+**The IntentNet Explorer implication**: the plan graph is a natural home for eval scenarios as typed nodes. A `com.plan.EvalScenario` node is a first-class artifact: it has an anchored relationship to the intent node it is testing, a `sealed_from` property that lists which agent roles cannot read it (to protect the holdout property), and a `verdict` edge back to the run that evaluated it. The key design question — addressed further in §11.5 — is whether eval scenarios belong in the *intent layer* of the graph (they represent what the system should do) or the *validation layer* (they represent evidence about whether it does).
+
+### 11.5 What IntentNet Explorer Sees
+
+The harness systems described in this part are invisible in most existing plan graphs. They run underneath the plan, shaping what gets built and how, but leave no traces in the intent model. IntentNet Explorer's purpose — as the sensemaking surface for these systems (§1.3) — requires that harness execution be representable in the graph. The question is not whether to represent it but how.
+
+**Which harness events become graph nodes?**
+
+Not all harness events are equally significant. The signal-to-noise tradeoff is severe: a Codex run with 3.5 PRs per engineer per day at million-line scale produces more events than any human can consume.[^29] The graph should not attempt to represent everything — it should represent the events that carry *intent information*: evidence that the current plan state is accurate, violated, or under-specified.
+
+Proposed taxonomy of harness events → graph representations:
+
+| Harness Event | Proposed Graph Representation | Node Type | Significance |
+|---|---|---|---|
+| Sprint contract negotiated | `com.plan.SprintContract` node, linked to the feature spec nodes it refines | Intent refinement | Bridges high-level spec and testable behavior |
+| Evaluator verdict: pass | `com.plan.ValidationVerdict` edge from sprint contract to feature node, `result: pass` | Validation evidence | Positive coverage — this intent node was tested |
+| Evaluator verdict: fail | `com.plan.ValidationVerdict` edge, `result: fail`, `critique` property | Gap signal | Surfaces as an unresolved open question in the graph |
+| Structural constraint violation | `com.plan.ConstraintViolation` edge from offending code symbol to violated principle | Architectural violation | PR-blocking signal; same as unconnected symbol in §5.2 |
+| Context reset (harness) | `com.plan.ContextReset` node marking a handoff boundary | Execution boundary | Provenance: nodes produced after this reset have no memory of pre-reset reasoning |
+| Ralph Wiggum Loop iteration | `com.plan.AgentIteration` turn; each loop is a child of the prior | Execution trace | Gives the Attractor DAG (§6.2) its heartbeat granularity |
+| Satisfaction test: fail | `com.plan.ScenarioFailure` node, sealed from code-generation agents | Holdout signal | Visible only to humans and evaluator agents; never readable by generator |
+| Golden principle violation | `com.plan.PatternDeviation` edge, linked to the principle node being violated | Quality debt | Surfaces in the Axioms layer (§2.1); triggers cleanup agent |
+
+**How does the graph capture the validation loop?**
+
+The validation loop is fundamentally a cycle: intent → implementation → evaluation → feedback → intent update. In an append-only graph, cycles are dangerous: they can produce infinite chains of `[INVALIDATES]` edges. The right representation is not a cycle in the graph but a *spiral* — each validation run creates a new generation of nodes rather than mutating old ones. The `[INVALIDATES]` edge is the inter-generation connector, and the `valid_from`/`valid_to` timestamps on each node mark which generation it belongs to.
+
+This gives IntentNet Explorer a temporal reading of harness execution: generation 0 is the original spec, generation 1 is the post-sprint-1-evaluation state, generation N is the current state. The distance between the original intent node and its current counterpart is a measure of how much the intent has drifted through the harness loop — not necessarily bad drift (some intent refinement is healthy) but *visible* drift that a human can inspect.
+
+**The sensemaking gap these systems don't address:**
+
+None of the three harness architectures have a sensemaking layer. OpenAI's harness produces quality grading docs in a `docs/` directory — readable by humans and agents, but not spatially navigable.[^29] Anthropic's evaluator produces scored critiques — useful feedback but not a graph.[^30] StrongDM's satisfaction testing produces pass/fail trajectories — statistically meaningful but not human-legible at scale.
+
+The pattern is consistent: harness systems are optimized for agent legibility, not human sensemaking. This is the gap IntentNet Explorer fills. The harness runs; the graph grows; the human looks at the graph and understands what happened, what's at risk, and where the intent model needs updating. The value of IntentNet Explorer is not in executing the validation loop — it is in making the loop's output *navigable*.
+
+**The recursive design question**: IntentNet Explorer is itself a software system. It will be built by agents running inside a harness. The plan graph that represents IntentNet Explorer's own design — this document is a seed for that graph — will eventually be consumed by the same harness systems it is designed to represent. This is not a paradox; it is a validation check. If the plan graph cannot represent its own construction process, it is not general enough to represent any construction process. The spec-first loop closes.
 
 ---
 
@@ -653,4 +792,14 @@ Six patterns that recur across all systems:
 27. [GasTown Documentation — docs.gastownhall.ai](https://docs.gastownhall.ai) - Multi-agent coordination framework with full role taxonomy (Mayor, Deacon, Witness, Crew, Polecats), Molecules/Formulas workflow system, and Propulsion Principle for local agent decision-making.
 
 28. [Wasteland SKILL.md — gastownhall/marketplace GitHub](https://github.com/gastownhall/marketplace) - Marketplace dynamics for agent work with multi-dimensional stamp-based reputation, portable DoltHub identity, Wanted board with fractal decomposition, and MVR protocol for cross-instance trust.
+
+29. [Harness engineering: leveraging Codex in an agent-first world — OpenAI](https://openai.com/index/harness-engineering/) - Ryan Lopopolo, OpenAI Engineering, February 2026. Zero manually-written code; harness engineering as the new primary engineering discipline; AGENTS.md as table of contents; repository as epistemic boundary; mechanical layer enforcement; agent-to-agent review.
+
+30. [Harness design for long-running application development — Anthropic](https://www.anthropic.com/engineering/harness-design-long-running-application-development) - Prithvi Rajasekaran, Anthropic Labs, March 2026. GAN-inspired generator-evaluator architecture; self-evaluation inflation problem; context anxiety and context resets; sprint contracts; Playwright-based functional evaluation; harness complexity inversely related to model capability.
+
+31. [The Five Levels: From Spicy Autocomplete to the Dark Factory — Dan Shapiro](https://danshapiro.substack.com/p/the-five-levels) - Dan Shapiro, January 2026. NHTSA-inspired five-level taxonomy of coding automation; L0 (manual) through L5 (Dark Factory); "almost everyone tops out at Level 3"; each level feels complete but is not.
+
+32. [Measuring the Impact of Early-2025 AI on Experienced Open-Source Developer Productivity — METR](https://metr.org/blog/2025-07-10-early-2025-ai-coding-study/) - METR Task Force, 2025. AI assistance slowed experienced developers by 19% on real-world coding tasks; developers *believed* it sped them up by 24%. The 43-point gap between measured reality and felt experience defines the "vibes problem" in AI-assisted development.
+
+33. [Evals Are the New Unit Tests — Tessl](https://www.tessl.io/blog/evals-are-the-new-unit-tests) - Tessl Engineering, 2025. Evaluation scenarios as first-class quality artifacts replacing unit tests as the primary signal newcomers examine; organizational treatment of evals as CI-blocking artifacts.
 

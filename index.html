@@ -1166,6 +1166,17 @@ body::after {
       <a class="nav-link" href="#s10-5">10.5 General Patterns</a>
     </div>
   </div>
+
+  <div class="nav-group">
+    <div class="nav-part expanded" data-part="part11"><span class="arrow">▸</span> Part 11</div>
+    <div class="nav-sections">
+      <a class="nav-link" href="#s11-1">11.1 What Is a Harness?</a>
+      <a class="nav-link" href="#s11-2">11.2 Three Architectures</a>
+      <a class="nav-link" href="#s11-3">11.3 Five Levels</a>
+      <a class="nav-link" href="#s11-4">11.4 Testing-Evals Spectrum</a>
+      <a class="nav-link" href="#s11-5">11.5 What INE Sees</a>
+    </div>
+  </div>
 </nav>
 
 <!-- ═══ MAIN CONTENT ═══ -->
@@ -2160,6 +2171,134 @@ Bevy ECS picks up new turns → spawns/updates entities → rerenders</code></pr
   </div>
 </article>
 
+
+<!-- ═══════════════════════════════════════════
+     PART 11 — THE HARNESS ENGINEERING LANDSCAPE
+     ═══════════════════════════════════════════ -->
+<article class="part" id="part11">
+  <div class="part-header" onclick="togglePart(this)">
+    <span class="part-number">PART 11</span>
+    <span class="part-title">The Harness Engineering Landscape</span>
+    <span class="part-toggle">▾</span>
+  </div>
+  <div class="part-body">
+
+    <section class="section" id="s11-1">
+      <h3 class="section-heading"><span class="num">11.1</span> What Is a Harness?</h3>
+      <p>The term appears independently across three separate research programs in early 2026, and each definition illuminates a different facet of the same concept.</p>
+      <p>OpenAI's Codex team coins it directly: <strong>harness engineering</strong> is "the work of designing environments, scaffolding, and feedback loops that allow agents to do reliable work."<sup><a href="#ref29">[29]</a></sup> Their framing is operational — the harness is what replaces the codebase as the primary object of human engineering attention when agents write all the code. A team of three engineers maintaining a million-line codebase has no business being in the code itself. Their leverage is in the harness: what tools does the agent have access to? What constraints are mechanically enforced? What does the feedback loop look like when something goes wrong?</p>
+      <p>Anthropic's formulation is more epistemological: "every component in a harness encodes an assumption about what the model can't do on its own."<sup><a href="#ref30">[30]</a></sup> This is not just a description — it's a design principle with a built-in deprecation strategy. If a harness component exists because the model can't reliably self-evaluate, and the model's self-evaluation improves, the component should be removed. Harnesses that outlive their assumptions are technical debt with a human cost. Anthropic's own sprint-contract mechanism became unnecessary when Opus 4.6 removed context anxiety — the harness evolved in response to model capability.</p>
+      <p>Dan Shapiro's framing is sociological: the harness determines what level of the Five Levels taxonomy you actually occupy.<sup><a href="#ref31">[31]</a></sup> An L2 developer using Claude Code for autocomplete is operating inside an implicit harness — the IDE, the linter, the test suite. An L4 developer writing specs and walking away is operating inside a much more explicit harness: a planner, a spec format, a verification loop.</p>
+      <div class="axiom">
+        <strong>The synthesis:</strong> a harness is a <em>trust proxy</em>. Where you don't trust the agent to make reliable decisions on its own, you add a harness component. The shape of the harness is a map of your beliefs about where the agent's judgment fails. IntentNet Explorer, as the sensemaking surface for these systems, faces a question the three articles don't fully answer: how should the plan graph <em>represent</em> a harness?
+      </div>
+    </section>
+
+    <section class="section" id="s11-2">
+      <h3 class="section-heading"><span class="num">11.2</span> Three Harness Architectures</h3>
+      <p>The three articles describe architectures with fundamentally different control structures. Mapping them side by side reveals competing philosophies about where trust enforcement should live.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Dimension</th><th>OpenAI / Codex Harness</th><th>Anthropic Long-Running Harness</th><th>StrongDM Satisfaction Testing</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Core pattern</strong></td><td>Repository as epistemic boundary + mechanical constraints + continuous cleanup agents</td><td>Generator-evaluator separation (GAN-inspired); planner + generator + evaluator</td><td>LLM-as-judge evaluating trajectory satisfaction; scenarios as holdout sets</td></tr>
+            <tr><td><strong>Where trust is enforced</strong></td><td>Mechanically: custom linters, structural tests, layer dependency validators</td><td>Structurally: role separation (evaluator cannot be the generator); sprint contracts</td><td>Statistically: external judge over trajectory; scenarios sealed outside codebase</td></tr>
+            <tr><td><strong>Context management</strong></td><td>Context = repo; <code>AGENTS.md</code> as map into deeper docs; progressive disclosure</td><td>Context resets (full clear + handoff artifact) for anxiety-prone models; compaction for Opus 4.6+</td><td>Not addressed; scenarios are per-evaluation, not accumulated</td></tr>
+            <tr><td><strong>Feedback loop</strong></td><td>Agent-to-agent review; recurring cleanup agents scan for deviations; quality grading docs updated continuously</td><td>Sprint contract negotiation → generator builds → evaluator tests via Playwright → feedback returned to generator</td><td>Trajectory satisfies scenario? Pass/fail with LLM reasoning; failed scenarios reintroduced as training signal</td></tr>
+            <tr><td><strong>Failure mode addressed</strong></td><td>Architectural drift; context fragmentation</td><td>Self-evaluation inflation; context anxiety</td><td>Reward hacking (agent optimizes for test-visible criteria)</td></tr>
+            <tr><td><strong>Human role</strong></td><td>Steer priorities; translate feedback into acceptance criteria; escalation judgment</td><td>Define grading criteria; review planner spec; interpret evaluator output</td><td>Write scenarios (sealed); review judgment calls; approve model updates</td></tr>
+            <tr><td><strong>Harness evolution signal</strong></td><td>Quality grading docs updated over time; golden principles encoded as patterns are proven</td><td>Harness components removed as model capability increases; sprint construct dropped with Opus 4.6</td><td>Scenarios evolve as product evolves; judge model updated as taste evolves</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The most important divergence is the <strong>locus of enforcement</strong>. OpenAI pushes enforcement into the repository itself — the rules are code, the violations are CI failures.<sup><a href="#ref29">[29]</a></sup> Anthropic pushes enforcement into agent architecture — a separate evaluator role with calibrated skepticism.<sup><a href="#ref30">[30]</a></sup> StrongDM pushes enforcement outside the system entirely — the scenario holdout set is the only part of the validation loop the agent cannot Goodhart against.</p>
+      <div class="axiom">
+        <strong>The IntentNet Explorer position:</strong> the plan graph is not a harness. It does not enforce constraints; it represents them. It does not run evaluators; it represents their verdicts. The harness produces evidence — sprint contracts, evaluator verdicts, scenario results, quality grades — and that evidence belongs in the graph as typed nodes with <code>[EXTRACTED]</code> provenance. The harness is the factory floor; IntentNet Explorer is the quality dashboard.
+      </div>
+    </section>
+
+    <section class="section" id="s11-3">
+      <h3 class="section-heading"><span class="num">11.3</span> The Five Levels of Coding Automation</h3>
+      <p>Shapiro's taxonomy is the first framework in this document that names <em>where the human is</em>, not just what the system does.<sup><a href="#ref31">[31]</a></sup></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Level</th><th>Label</th><th>What the Human Does</th><th>What the Agent Does</th><th>IntentNet Explorer's Role</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>L0</strong></td><td>Manual</td><td>Everything — design, code, test, deploy</td><td>Autocomplete, search</td><td>Not applicable</td></tr>
+            <tr><td><strong>L1</strong></td><td>Discrete task offload</td><td>Writes code; delegates isolated sub-tasks</td><td>Writes unit tests, docstrings, regex</td><td>Incidental; plan graph is documentation</td></tr>
+            <tr><td><strong>L2</strong></td><td>Pairing</td><td>Stays in the loop; reviews agent output inline</td><td>Writes adjacent code; suggests alternatives</td><td>Navigation aid for orientation</td></tr>
+            <tr><td><strong>L3</strong></td><td>Manager (reviewing diffs)</td><td>Reviews PRs; approves or rejects; catches intent violations</td><td>Generates features end-to-end; opens PRs</td><td><strong>Core use case:</strong> the graph is the review surface</td></tr>
+            <tr><td><strong>L4</strong></td><td>PM (writing specs)</td><td>Writes spec; argues with agent; validates outcomes</td><td>Builds entire features from spec</td><td><strong>Primary home:</strong> the plan graph IS the spec</td></tr>
+            <tr><td><strong>L5</strong></td><td>Dark Factory</td><td>Writes nothing; possibly reviews aggregate metrics</td><td>Fully autonomous loop: spec → code → test → deploy</td><td><strong>Aspirational:</strong> terminal or vestigial?</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The most important row is L3. Shapiro notes that "almost everyone tops out here" — human judgment is still in the loop, but it is operating on agent output, not writing code.<sup><a href="#ref31">[31]</a></sup> This is exactly the scenario IntentNet Explorer is designed for: a human reviewing a large PR cannot meaningfully assess correctness from a diff alone. They need to know which nodes in the plan graph the PR is supposed to be satisfying. The graph is the review surface, and at L3, the review surface is the bottleneck.</p>
+      <p>The transition from L3 to L4 is philosophically significant. At L4, the human has stopped reviewing code and started writing intent. That is precisely the shift from "code review as graph review" (§1.5) to "the plan graph as the primary artifact." The human is now a graph editor, not a code reviewer.</p>
+      <p>L5 is deliberately left as an open question. The Dark Factory metaphor — Fanuc's robot factory staffed by robots, dark because humans are neither needed nor welcome<sup><a href="#ref31">[31]</a></sup> — is provocative precisely because it's unclear whether IntentNet Explorer belongs inside the factory or outside it.</p>
+    </section>
+
+    <section class="section" id="s11-4">
+      <h3 class="section-heading"><span class="num">11.4</span> The Testing-Evals Spectrum</h3>
+      <p>The question "how do you know the agent did what you wanted?" has produced radically different answers across the systems in this document.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Validation Approach</th><th>What It Asserts</th><th>Pass/Fail Model</th><th>Primary Failure Mode</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Traditional unit tests</strong></td><td>"This function returns X given input Y"</td><td>Binary, deterministic</td><td>Tests pass, behavior is wrong (coverage gap)</td></tr>
+            <tr><td><strong>Structural / linter checks</strong></td><td>"This code respects architectural invariants"</td><td>Binary, deterministic</td><td>Invariants were wrong; catches form, not behavior</td></tr>
+            <tr><td><strong>Sprint contract evals</strong></td><td>"This sprint's deliverables meet agreed criteria"</td><td>Scored (4 criteria), threshold-gated</td><td>Self-referential if evaluator is under-calibrated</td></tr>
+            <tr><td><strong>Satisfaction testing</strong></td><td>"This agent trajectory satisfied this user scenario"</td><td>LLM-judged pass/fail with reasoning</td><td>Scenario set staleness; LLM judge drift</td></tr>
+            <tr><td><strong>Formal verification</strong></td><td>"This code provably satisfies this spec under all inputs"</td><td>Mathematical proof</td><td>Undecidable for general programs; tooling immaturity</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>The key insight from Anthropic:</strong> "agents tend to respond by confidently praising the work — even when, to a human observer, the quality is obviously mediocre."<sup><a href="#ref30">[30]</a></sup> A unit test that passes when the agent writes the test and the implementation together is not evidence of correctness — it is evidence of internal consistency. The test and the code are both wrong in the same direction.</p>
+      <p>The METR study provides the hardest empirical counterpoint: AI-assisted development <em>slowed</em> experienced developers by 19% on real-world coding tasks, while those same developers <em>believed</em> it sped them up by 24%.<sup><a href="#ref32">[32]</a></sup> The 43-point gap between measured reality and felt experience is the "vibes problem." Traditional unit tests don't catch this: they validate code, not the productivity of the workflow that produced it.</p>
+      <p>Tessl's position — "evals are the new unit tests"<sup><a href="#ref33">[33]</a></sup> — should be read carefully. The framing that evals <em>replace</em> unit tests is wrong; the framing that evals occupy the <em>same organizational role</em> (primary quality signal, visible to all contributors, blocking on failure) is right.</p>
+      <div class="axiom">
+        <strong>The IntentNet Explorer implication:</strong> the plan graph is a natural home for eval scenarios as typed nodes. A <code>com.plan.EvalScenario</code> node is a first-class artifact: it has an anchored relationship to the intent node it is testing, a <code>sealed_from</code> property that lists which agent roles cannot read it, and a <code>verdict</code> edge back to the run that evaluated it.
+      </div>
+    </section>
+
+    <section class="section" id="s11-5">
+      <h3 class="section-heading"><span class="num">11.5</span> What IntentNet Explorer Sees</h3>
+      <p>The harness systems described in this part are invisible in most existing plan graphs. IntentNet Explorer's purpose — as the sensemaking surface for these systems (§1.3) — requires that harness execution be representable in the graph.</p>
+      <p><strong>Proposed taxonomy of harness events → graph representations:</strong></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Harness Event</th><th>Graph Representation</th><th>Node Type</th><th>Significance</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Sprint contract negotiated</td><td><code>com.plan.SprintContract</code> node</td><td>Intent refinement</td><td>Bridges high-level spec and testable behavior</td></tr>
+            <tr><td>Evaluator verdict: pass</td><td><code>com.plan.ValidationVerdict</code> edge, <code>result: pass</code></td><td>Validation evidence</td><td>Positive coverage — this intent node was tested</td></tr>
+            <tr><td>Evaluator verdict: fail</td><td><code>com.plan.ValidationVerdict</code> edge, <code>result: fail</code></td><td>Gap signal</td><td>Surfaces as unresolved open question</td></tr>
+            <tr><td>Structural constraint violation</td><td><code>com.plan.ConstraintViolation</code> edge</td><td>Architectural violation</td><td>PR-blocking signal</td></tr>
+            <tr><td>Context reset</td><td><code>com.plan.ContextReset</code> node</td><td>Execution boundary</td><td>Provenance: no memory of pre-reset reasoning</td></tr>
+            <tr><td>Ralph Wiggum Loop iteration</td><td><code>com.plan.AgentIteration</code> turn</td><td>Execution trace</td><td>Attractor DAG heartbeat granularity</td></tr>
+            <tr><td>Satisfaction test: fail</td><td><code>com.plan.ScenarioFailure</code> node (sealed)</td><td>Holdout signal</td><td>Visible only to humans and evaluator agents</td></tr>
+            <tr><td>Golden principle violation</td><td><code>com.plan.PatternDeviation</code> edge</td><td>Quality debt</td><td>Surfaces in Axioms layer; triggers cleanup</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The validation loop is fundamentally a cycle: intent → implementation → evaluation → feedback → intent update. In an append-only graph, the right representation is not a cycle but a <em>spiral</em> — each validation run creates a new generation of nodes rather than mutating old ones. The <code>[INVALIDATES]</code> edge is the inter-generation connector.</p>
+      <p><strong>The sensemaking gap:</strong> None of the three harness architectures have a sensemaking layer. OpenAI's harness produces quality grading docs<sup><a href="#ref29">[29]</a></sup> — readable but not spatially navigable. Anthropic's evaluator produces scored critiques<sup><a href="#ref30">[30]</a></sup> — useful but not a graph. StrongDM's satisfaction testing produces pass/fail trajectories — statistically meaningful but not human-legible at scale. Harness systems are optimized for agent legibility, not human sensemaking. This is the gap IntentNet Explorer fills.</p>
+      <div class="axiom">
+        <strong>The recursive design question:</strong> IntentNet Explorer is itself a software system. It will be built by agents running inside a harness. The plan graph that represents IntentNet Explorer's own design — this document is a seed for that graph — will eventually be consumed by the same harness systems it is designed to represent. If the plan graph cannot represent its own construction process, it is not general enough. The spec-first loop closes.
+      </div>
+    </section>
+
+  </div>
+</article>
+
+
 <!-- ═══════════════════════════════════════════
      REFERENCES
      ═══════════════════════════════════════════ -->
@@ -2304,6 +2443,31 @@ Bevy ECS picks up new turns → spawns/updates entities → rerenders</code></pr
   <div class="ref-item" id="ref28">
     <span class="ref-num">28.</span>
     <span class="ref-text"><a href="https://github.com/gastownhall/marketplace" target="_blank" rel="noopener">Wasteland SKILL.md — gastownhall/marketplace GitHub</a> <span class="ref-desc">— Marketplace dynamics for agent work with multi-dimensional stamp-based reputation, portable DoltHub identity, and MVR protocol.</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref29">
+    <span class="ref-num">29.</span>
+    <span class="ref-text"><a href="https://openai.com/index/harness-engineering/" target="_blank" rel="noopener">Harness engineering: leveraging Codex in an agent-first world — OpenAI</a> <span class="ref-desc">— Ryan Lopopolo, OpenAI Engineering, Feb 2026. Zero manually-written code; harness engineering as the new primary engineering discipline; AGENTS.md as table of contents; repository as epistemic boundary.</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref30">
+    <span class="ref-num">30.</span>
+    <span class="ref-text"><a href="https://www.anthropic.com/engineering/harness-design-long-running-application-development" target="_blank" rel="noopener">Harness design for long-running application development — Anthropic</a> <span class="ref-desc">— Prithvi Rajasekaran, Anthropic Labs, Mar 2026. GAN-inspired generator-evaluator architecture; self-evaluation inflation problem; context anxiety and context resets; sprint contracts.</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref31">
+    <span class="ref-num">31.</span>
+    <span class="ref-text"><a href="https://danshapiro.substack.com/p/the-five-levels" target="_blank" rel="noopener">The Five Levels: From Spicy Autocomplete to the Dark Factory — Dan Shapiro</a> <span class="ref-desc">— Jan 2026. NHTSA-inspired five-level taxonomy of coding automation; L0 (manual) through L5 (Dark Factory); "almost everyone tops out at Level 3."</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref32">
+    <span class="ref-num">32.</span>
+    <span class="ref-text"><a href="https://metr.org/blog/2025-07-10-early-2025-ai-coding-study/" target="_blank" rel="noopener">Measuring the Impact of Early-2025 AI on Experienced Open-Source Developer Productivity — METR</a> <span class="ref-desc">— AI assistance slowed experienced developers by 19% while they believed it sped them up by 24%. The 43-point gap defines the "vibes problem."</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
+  </div>
+
+  <div class="ref-item" id="ref33">
+    <span class="ref-num">33.</span>
+    <span class="ref-text"><a href="https://www.tessl.io/blog/evals-are-the-new-unit-tests" target="_blank" rel="noopener">Evals Are the New Unit Tests — Tessl</a> <span class="ref-desc">— Tessl Engineering, 2025. Evaluation scenarios as first-class quality artifacts; organizational treatment of evals as CI-blocking artifacts.</span> <a href="#" class="back-to-text" onclick="history.back(); return false;">↩</a></span>
   </div>
 
 </div>
